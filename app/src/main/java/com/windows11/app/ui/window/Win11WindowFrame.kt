@@ -226,10 +226,21 @@ fun Win11WindowFrame(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // Minimize
+                    // Minimize (mouse hover highlight)
+                    var minHovered by remember { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 32.dp)
+                            .background(if (minHovered) colors.surfaceHover else Color.Transparent)
+                            .pointerInput(window.id) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        if (ev.type == PointerEventType.Enter) minHovered = true
+                                        else if (ev.type == PointerEventType.Exit) minHovered = false
+                                    }
+                                }
+                            }
                             .clickable { onMinimize() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -237,21 +248,30 @@ fun Win11WindowFrame(
                     }
 
                     // Maximize / Restore (mouse hover OR long-press OR Win+Z opens 6-Preset Snap Layouts!)
+                    var maxHovered by remember { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 32.dp)
+                            .background(if (maxHovered) colors.surfaceHover else Color.Transparent)
                             .pointerInput(window.id, snapEnabled) {
                                 awaitPointerEventScope {
                                     while (true) {
                                         val ev = awaitPointerEvent()
-                                        if (snapEnabled && ev.type == PointerEventType.Enter) {
-                                            localSnapPopup = true
+                                        if (ev.type == PointerEventType.Enter) {
+                                            maxHovered = true
+                                            if (snapEnabled) localSnapPopup = true
+                                        } else if (ev.type == PointerEventType.Exit) {
+                                            maxHovered = false
                                         }
                                     }
                                 }
                             }
                             .combinedClickable(
-                                onClick = { onToggleMaximize() },
+                                onClick = {
+                                    localSnapPopup = false
+                                    onDismissExternalSnapPopup()
+                                    onToggleMaximize()
+                                },
                                 onLongClick = {
                                     if (snapEnabled) {
                                         onFocus()
@@ -266,36 +286,33 @@ fun Win11WindowFrame(
                         } else {
                             Win11MaximizeGlyph(tint = colors.textPrimary)
                         }
-
-                        if (showSnapPopup) {
-                            SnapLayoutsPopup(
-                                onDismiss = {
-                                    localSnapPopup = false
-                                    onDismissExternalSnapPopup()
-                                },
-                                onSelect = { region ->
-                                    localSnapPopup = false
-                                    onDismissExternalSnapPopup()
-                                    onSnap(region)
-                                }
-                            )
-                        }
                     }
 
-                    // Close
+                    // Close (authentic Windows 11 bright red #C42B1C on mouse hover OR press!)
+                    var closeHovered by remember { mutableStateOf(false) }
                     val closeInteraction = remember { MutableInteractionSource() }
                     val closePressed by closeInteraction.collectIsPressedAsState()
+                    val closeActive = closeHovered || closePressed
                     Box(
                         modifier = Modifier
                             .size(width = 46.dp, height = 32.dp)
-                            .background(if (closePressed) Color(0xFFC42B1C) else Color.Transparent)
+                            .background(if (closeActive) Color(0xFFC42B1C) else Color.Transparent)
+                            .pointerInput(window.id) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        if (ev.type == PointerEventType.Enter) closeHovered = true
+                                        else if (ev.type == PointerEventType.Exit) closeHovered = false
+                                    }
+                                }
+                            }
                             .clickable(
                                 interactionSource = closeInteraction,
                                 indication = null
                             ) { onClose() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Win11CloseGlyph(tint = if (closePressed) Color.White else colors.textPrimary)
+                        Win11CloseGlyph(tint = if (closeActive) Color.White else colors.textPrimary)
                     }
                 }
 
@@ -303,6 +320,44 @@ fun Win11WindowFrame(
 
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     content()
+                }
+            }
+
+            // Pure in-window 6-Preset Snap Layouts Panel (NO Android PopupWindow, so system bars NEVER flash!)
+            if (showSnapPopup) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 34.dp, end = 6.dp)
+                        .zIndex(50f),
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.flyoutBg,
+                    border = BorderStroke(1.dp, colors.flyoutBorder),
+                    shadowElevation = 18.dp
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SnapLayoutHalfCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                            SnapLayoutWideLeftCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                            SnapLayoutThreeColsCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SnapLayoutLeftPlusTwoRightCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                            SnapLayoutFourQuadsCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                            SnapLayoutMaximizeCard { localSnapPopup = false; onDismissExternalSnapPopup(); onSnap(it) }
+                        }
+                        Text(
+                            text = "Close Snap Layouts",
+                            color = colors.textSecondary,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .clickable {
+                                    localSnapPopup = false
+                                    onDismissExternalSnapPopup()
+                                }
+                        )
+                    }
                 }
             }
 

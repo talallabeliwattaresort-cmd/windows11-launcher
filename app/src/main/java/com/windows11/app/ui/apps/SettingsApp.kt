@@ -201,6 +201,33 @@ fun SettingsApp(
                         }
                     }
 
+                    // Hide Android Navigation Bar, Tablet Taskbar & Notification Drawer Card
+                    item {
+                        SettingsCard(
+                            title = "Hide Android Navigation Bar, Tablet Taskbar & Notification Drawer",
+                            subtitle = "1. Pure Windows 11 Lock (Screen Pinning): Completely blocks the Android top notification drawer & bottom navigation bar while working inside Windows 11.\n2. Blackview Tab 60 Pro Tip: Switch Android System Navigation to 'Gesture navigation' (removes the bottom 3-button bar across ALL apps!)."
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Win11FluentButton(
+                                    text = if (viewModel.pureWindowsPinActive) "Exit Pure Windows Lock" else "Enable Pure Windows Lock",
+                                    accent = !viewModel.pureWindowsPinActive,
+                                    onClick = {
+                                        viewModel.pureWindowsPinActive = !viewModel.pureWindowsPinActive
+                                        viewModel.showToast(
+                                            if (viewModel.pureWindowsPinActive) "Pure Windows 11 Lock enabled (Android drawer & nav disabled)"
+                                            else "Pure Windows 11 Lock turned off"
+                                        )
+                                    }
+                                )
+                                Win11FluentButton(
+                                    text = "Android Navigation Settings",
+                                    accent = false,
+                                    onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) }
+                                )
+                            }
+                        }
+                    }
+
                     // Windowed Android Apps Control Card (Overlay Title Bar + Freeform Multi-Window)
                     item {
                         SettingsCard(

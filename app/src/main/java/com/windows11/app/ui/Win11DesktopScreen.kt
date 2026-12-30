@@ -60,7 +60,6 @@ import com.windows11.app.ui.components.Win11FluentButton
 import com.windows11.app.ui.components.Win11Wallpaper
 import com.windows11.app.ui.components.Win11WallpaperView
 import com.windows11.app.ui.components.Windows11LogoIcon
-import com.windows11.app.ui.shell.DesktopContextMenu
 import com.windows11.app.ui.shell.Win11AltTabOverlay
 import com.windows11.app.ui.shell.Win11DesktopIconGrid
 import com.windows11.app.ui.shell.Win11LockScreen
@@ -78,7 +77,6 @@ import com.windows11.app.viewmodel.DesktopViewModel
 fun Win11DesktopScreen(viewModel: DesktopViewModel) {
     val colors = LocalWin11Colors.current
     val cfg = viewModel.config
-    var desktopMenuOpen by remember { mutableStateOf(false) }
     var snapPreview by remember { mutableStateOf(SnapRegion.NONE) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -93,16 +91,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                    desktopMenuOpen = true
-                                }
-                            }
-                        }
-                    }
             ) {
                 val wDp = maxWidth.value
                 val hDp = maxHeight.value
@@ -113,16 +101,14 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
 
                 Win11DesktopIconGrid(
                     viewModel = viewModel,
-                    onRequestDesktopMenu = { desktopMenuOpen = true }
+                    onRequestDesktopMenu = { xDp, yDp ->
+                        viewModel.showContextMenu(
+                            xDp,
+                            yDp,
+                            com.windows11.app.ui.shell.buildDesktopMenuEntries(viewModel)
+                        )
+                    }
                 )
-
-                Box(modifier = Modifier.align(Alignment.Center)) {
-                    DesktopContextMenu(
-                        expanded = desktopMenuOpen,
-                        onDismiss = { desktopMenuOpen = false },
-                        viewModel = viewModel
-                    )
-                }
 
                 val desktopWindows = viewModel.windows
                     .filter { it.desktopIndex == viewModel.currentDesktopIndex && !it.isMinimized }
@@ -350,6 +336,17 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                             }
                         }
                     }
+                }
+
+                // Pure in-window Fluent Context Menu (rendered inside root Compose — ZERO Android bar flashes!)
+                val ctxMenu = viewModel.activeContextMenu
+                if (ctxMenu != null) {
+                    com.windows11.app.ui.components.Win11ContextMenuOverlay(
+                        request = ctxMenu,
+                        workspaceWidthDp = wDp,
+                        workspaceHeightDp = hDp,
+                        onDismiss = { viewModel.activeContextMenu = null }
+                    )
                 }
 
                 val toast = viewModel.toastMessage

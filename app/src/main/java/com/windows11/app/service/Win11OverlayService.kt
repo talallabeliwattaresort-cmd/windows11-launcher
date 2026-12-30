@@ -152,7 +152,7 @@ class Win11OverlayService : Service() {
     private fun showOverlayBars() {
         removeViews()
 
-        val bgBar = if (isDarkTheme) Color.parseColor("#EB202228") else Color.parseColor("#EEF3F6FB")
+        val bgBar = if (isDarkTheme) Color.parseColor("#FF1D2027") else Color.parseColor("#FFF0F4FA")
         val textCol = if (isDarkTheme) Color.parseColor("#F5F7FA") else Color.parseColor("#181A1F")
         val subTextCol = if (isDarkTheme) Color.parseColor("#B0B7C3") else Color.parseColor("#575E6B")
         val borderCol = if (isDarkTheme) Color.parseColor("#33FFFFFF") else Color.parseColor("#22000000")

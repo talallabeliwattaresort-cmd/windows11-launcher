@@ -387,3 +387,102 @@ fun Win11VolumeGlyph(volumePercent: Int, tint: Color, size: Dp = 15.dp) {
         }
     }
 }
+
+/**
+ * Pure in-window Windows 11 Fluent Context Menu rendered inside Compose root (NO Android PopupWindow).
+ * Never triggers Android status bar or navigation bar flashes when right-clicking with a Bluetooth mouse!
+ */
+@Composable
+fun Win11ContextMenuOverlay(
+    request: com.windows11.app.model.Win11MenuRequest,
+    workspaceWidthDp: Float,
+    workspaceHeightDp: Float,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalWin11Colors.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val menuWidthDp = 236f
+    val estHeightDp = request.entries.sumOf { if (it.isDivider) 9L else 32L }.toFloat() + 14f
+
+    val clampedX = request.xDp.coerceIn(8f, (workspaceWidthDp - menuWidthDp - 8f).coerceAtLeast(8f))
+    val clampedY = request.yDp.coerceIn(8f, (workspaceHeightDp - estHeightDp - 8f).coerceAtLeast(8f))
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(workspaceHeightDp.dp)
+            .clickable(
+                indication = null,
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            ) { onDismiss() }
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier
+                .offset {
+                    androidx.compose.ui.unit.IntOffset(
+                        with(density) { clampedX.dp.roundToPx() },
+                        with(density) { clampedY.dp.roundToPx() }
+                    )
+                }
+                .width(menuWidthDp.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = colors.flyoutBg,
+            border = androidx.compose.foundation.BorderStroke(1.dp, colors.flyoutBorder),
+            shadowElevation = 20.dp
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+            ) {
+                request.entries.forEach { entry ->
+                    if (entry.isDivider) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp, horizontal = 6.dp)
+                                .height(1.dp)
+                                .background(colors.divider)
+                        )
+                    } else {
+                        var hovered by remember { androidx.compose.runtime.mutableStateOf(false) }
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (hovered) colors.surfaceHover else Color.Transparent)
+                                .pointerInput(entry.label) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            if (ev.type == androidx.compose.ui.input.pointer.PointerEventType.Enter) hovered = true
+                                            else if (ev.type == androidx.compose.ui.input.pointer.PointerEventType.Exit) hovered = false
+                                        }
+                                    }
+                                }
+                                .clickable {
+                                    onDismiss()
+                                    entry.onClick()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = entry.label,
+                                color = if (entry.destructive) Color(0xFFFF6B6B) else colors.textPrimary,
+                                fontSize = 12.sp
+                            )
+                            if (entry.shortcut != null) {
+                                Text(
+                                    text = entry.shortcut,
+                                    color = colors.textSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

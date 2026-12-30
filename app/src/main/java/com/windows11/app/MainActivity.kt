@@ -5,21 +5,28 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.windows11.app.model.ActiveFlyout
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.model.OrientationMode
-import com.windows11.app.model.SnapRegion
 import com.windows11.app.service.Win11OverlayService
 import com.windows11.app.theme.Windows11Theme
 import com.windows11.app.ui.Win11DesktopScreen
@@ -28,6 +35,14 @@ import com.windows11.app.viewmodel.DesktopViewModel
 class MainActivity : ComponentActivity() {
 
     private val viewModel: DesktopViewModel by viewModels()
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var isActivityFocused = false
+
+    private val enforceImmersiveRunnable = Runnable {
+        if (isActivityFocused) {
+            enableImmersiveDesktopMode()
+        }
+    }
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -52,12 +67,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Prevent on-screen soft keyboard from popping up and revealing Android nav bar when Bluetooth keyboard is connected
+        configureHardwareKeyboardMode(resources.configuration)
+
+        // Full edge-to-edge cutout + immersive setup
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+
         enableImmersiveDesktopMode()
+        installSystemBarGuard()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     viewModel.isLocked -> viewModel.isLocked = false
+                    viewModel.activeContextMenu != null -> viewModel.activeContextMenu = null
+                    viewModel.snapLayoutsOpenForWindowId != null -> viewModel.snapLayoutsOpenForWindowId = null
                     viewModel.activeFlyout != ActiveFlyout.NONE -> viewModel.dismissFlyouts()
                     viewModel.activeWindowId != null -> viewModel.minimizeWindow(viewModel.activeWindowId!!)
                 }
@@ -96,12 +126,105 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Sync Android Screen Pinning (Pure Windows 11 Kiosk Lock — completely disables Android Notification Drawer & Nav Bar!)
+            LaunchedEffect(viewModel.pureWindowsPinActive) {
+                if (viewModel.pureWindowsPinActive) {
+                    runCatching { startLockTask() }
+                } else {
+                    runCatching { stopLockTask() }
+                }
+            }
+
             Windows11Theme(
                 darkTheme = cfg.darkTheme,
                 accentPreset = cfg.accentPreset,
                 transparencyEnabled = cfg.transparencyEnabled
             ) {
                 Win11DesktopScreen(viewModel = viewModel)
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configureHardwareKeyboardMode(newConfig)
+        enableImmersiveDesktopMode()
+        applyEdgeGestureExclusions()
+    }
+
+    private fun configureHardwareKeyboardMode(config: Configuration) {
+        val hasHardwareKb = config.keyboard != Configuration.KEYBOARD_NOKEYS &&
+            config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        if (hasHardwareKb) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        } else {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        }
+    }
+
+    /**
+     * Watches for ANY attempt by Android / DokeOS to reveal the status bar, navigation bar,
+     * or Android tablet taskbar, and immediately re-hides them so they never overlap Windows 11.
+     */
+    private fun installSystemBarGuard() {
+        val decor = window.decorView
+
+        ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
+            val statusVisible = insets.isVisible(WindowInsetsCompat.Type.statusBars())
+            val navVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            if (isActivityFocused && (statusVisible || navVisible)) {
+                uiHandler.removeCallbacks(enforceImmersiveRunnable)
+                uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+            }
+            // Return zero consumed insets so Compose fills 100% of the physical screen without shifting!
+            WindowInsetsCompat.CONSUMED
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            decor.setOnApplyWindowInsetsListener { v, insets ->
+                if (isActivityFocused && (
+                        insets.isVisible(WindowInsets.Type.statusBars()) ||
+                        insets.isVisible(WindowInsets.Type.navigationBars()) ||
+                        insets.isVisible(WindowInsets.Type.captionBar())
+                    )
+                ) {
+                    uiHandler.removeCallbacks(enforceImmersiveRunnable)
+                    uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+                }
+                WindowInsets.CONSUMED
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        decor.setOnSystemUiVisibilityChangeListener { visibility ->
+            val navVisible = (visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0
+            val fullVisible = (visibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0
+            if (isActivityFocused && (navVisible || fullVisible)) {
+                uiHandler.removeCallbacks(enforceImmersiveRunnable)
+                uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+            }
+        }
+
+        decor.post { applyEdgeGestureExclusions() }
+    }
+
+    /**
+     * Excludes left/right edge bands from Android Back swipe gestures so mouse/touch
+     * window dragging to edges snaps Windows 11 windows instead of triggering Android Back!
+     */
+    private fun applyEdgeGestureExclusions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val decor = window.decorView
+            val w = decor.width
+            val h = decor.height
+            if (w > 0 && h > 0) {
+                val band = (28 * resources.displayMetrics.density).toInt()
+                val maxBandH = (200 * resources.displayMetrics.density).toInt().coerceAtMost(h)
+                val midTop = ((h - maxBandH) / 2).coerceAtLeast(0)
+                decor.systemGestureExclusionRects = listOf(
+                    Rect(0, midTop, band, midTop + maxBandH),
+                    Rect(w - band, midTop, w, midTop + maxBandH)
+                )
             }
         }
     }
@@ -120,17 +243,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityFocused = true
         enableImmersiveDesktopMode()
         Win11OverlayService.hideOverlay(this)
         viewModel.refreshSystemStatus()
     }
 
+    override fun onPause() {
+        super.onPause()
+        isActivityFocused = false
+        uiHandler.removeCallbacks(enforceImmersiveRunnable)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) enableImmersiveDesktopMode()
+        isActivityFocused = hasFocus
+        if (hasFocus) {
+            enableImmersiveDesktopMode()
+            applyEdgeGestureExclusions()
+        }
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(enforceImmersiveRunnable)
         runCatching { unregisterReceiver(packageChangeReceiver) }
         runCatching { unregisterReceiver(overlayActionReceiver) }
         super.onDestroy()
@@ -139,9 +274,24 @@ class MainActivity : ComponentActivity() {
     private fun enableImmersiveDesktopMode() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.hide(
+            WindowInsetsCompat.Type.statusBars() or
+                WindowInsetsCompat.Type.navigationBars() or
+                WindowInsetsCompat.Type.captionBar()
+        )
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+        // Also apply legacy IMMERSIVE_STICKY flags — critical on Blackview DokeOS_P 4.0 to keep Android tablet taskbar hidden!
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+            )
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -154,9 +304,19 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE && viewModel.activeFlyout != ActiveFlyout.NONE) {
-            viewModel.dismissFlyouts()
-            return true
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (viewModel.activeContextMenu != null) {
+                viewModel.activeContextMenu = null
+                return true
+            }
+            if (viewModel.snapLayoutsOpenForWindowId != null) {
+                viewModel.snapLayoutsOpenForWindowId = null
+                return true
+            }
+            if (viewModel.activeFlyout != ActiveFlyout.NONE) {
+                viewModel.dismissFlyouts()
+                return true
+            }
         }
 
         if (alt && keyCode == KeyEvent.KEYCODE_TAB) {

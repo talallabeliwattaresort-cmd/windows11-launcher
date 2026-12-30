@@ -81,6 +81,20 @@ data class SnapGroup(
     val desktopIndex: Int
 )
 
+data class Win11MenuEntry(
+    val label: String,
+    val shortcut: String? = null,
+    val destructive: Boolean = false,
+    val isDivider: Boolean = false,
+    val onClick: () -> Unit = {}
+)
+
+data class Win11MenuRequest(
+    val xDp: Float,
+    val yDp: Float,
+    val entries: List<Win11MenuEntry>
+)
+
 @Immutable
 data class WinWindow(
     val id: String,

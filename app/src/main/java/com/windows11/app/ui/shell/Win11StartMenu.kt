@@ -33,8 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -391,58 +389,46 @@ fun Win11StartMenu(
                         Win11ResourceIcon(resId = R.drawable.win11_ic_settings, contentDescription = "Settings", size = 18.dp)
                     }
 
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .clickable { showPowerMenu = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
-                        }
-
-                        DropdownMenu(
-                            expanded = showPowerMenu,
-                            onDismissRequest = { showPowerMenu = false },
-                            modifier = Modifier.background(colors.flyoutBg)
-                        ) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp)) },
-                                text = { Text("Lock", color = colors.textPrimary, fontSize = 12.sp) },
-                                onClick = {
-                                    showPowerMenu = false
-                                    viewModel.dismissFlyouts()
-                                    viewModel.isLocked = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Set as Default Launcher", color = colors.textPrimary, fontSize = 12.sp) },
-                                onClick = {
-                                    showPowerMenu = false
-                                    viewModel.dismissFlyouts()
-                                    viewModel.systemController.openDefaultLauncherChooser()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Close all windows", color = colors.textPrimary, fontSize = 12.sp) },
-                                onClick = {
-                                    showPowerMenu = false
-                                    viewModel.windows.clear()
-                                    viewModel.runningAndroidPackages.clear()
-                                    viewModel.activeWindowId = null
-                                    viewModel.dismissFlyouts()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Android Settings", color = colors.textPrimary, fontSize = 12.sp) },
-                                onClick = {
-                                    showPowerMenu = false
-                                    viewModel.dismissFlyouts()
-                                    viewModel.systemController.openSystemSettings()
-                                }
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .clickable {
+                                viewModel.showContextMenu(
+                                    xDp = viewModel.workspaceWidthDp / 2f + 100f,
+                                    yDp = viewModel.workspaceHeightDp - 200f,
+                                    entries = listOf(
+                                        com.windows11.app.model.Win11MenuEntry("Lock", shortcut = "Win+L") {
+                                            viewModel.dismissFlyouts()
+                                            viewModel.isLocked = true
+                                        },
+                                        com.windows11.app.model.Win11MenuEntry(
+                                            if (viewModel.pureWindowsPinActive) "Exit Pure Windows Lock" else "Pure Windows Lock (Block Android Bars)"
+                                        ) {
+                                            viewModel.dismissFlyouts()
+                                            viewModel.pureWindowsPinActive = !viewModel.pureWindowsPinActive
+                                        },
+                                        com.windows11.app.model.Win11MenuEntry("", isDivider = true),
+                                        com.windows11.app.model.Win11MenuEntry("Set as Default Launcher") {
+                                            viewModel.dismissFlyouts()
+                                            viewModel.systemController.openDefaultLauncherChooser()
+                                        },
+                                        com.windows11.app.model.Win11MenuEntry("Close all windows") {
+                                            viewModel.windows.clear()
+                                            viewModel.runningAndroidPackages.clear()
+                                            viewModel.activeWindowId = null
+                                            viewModel.dismissFlyouts()
+                                        },
+                                        com.windows11.app.model.Win11MenuEntry("Android Settings") {
+                                            viewModel.dismissFlyouts()
+                                            viewModel.systemController.openSystemSettings()
+                                        }
+                                    )
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -457,8 +443,6 @@ private fun StartPinnedTile(
     viewModel: DesktopViewModel
 ) {
     val colors = LocalWin11Colors.current
-    var showMenu by remember { mutableStateOf(false) }
-
     val builtIn = if (appKey.startsWith("builtin:")) BuiltInAppId.fromName(appKey.removePrefix("builtin:")) else null
     val androidApp = if (appKey.startsWith("android:")) {
         val pkg = appKey.removePrefix("android:")
@@ -467,63 +451,43 @@ private fun StartPinnedTile(
 
     val title = builtIn?.title ?: androidApp?.label ?: return
 
-    Box {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
-                .combinedClickable(
-                    onClick = { viewModel.launchByAppKey(appKey) },
-                    onLongClick = { showMenu = true }
-                )
-                .padding(vertical = 6.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (builtIn != null) {
-                BuiltInAppIcon(appId = builtIn, size = 32.dp)
-            } else if (androidApp != null) {
-                AndroidAppIcon(packageName = androidApp.packageName, viewModel = viewModel, size = 32.dp)
-            }
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-            modifier = Modifier.background(colors.flyoutBg)
-        ) {
-            DropdownMenuItem(
-                text = { Text("Pin / Unpin Taskbar", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    showMenu = false
-                    viewModel.pinToTaskbar(appKey)
-                }
-            )
+    fun openMenu() {
+        val entries = buildList {
+            add(com.windows11.app.model.Win11MenuEntry("Open") { viewModel.launchByAppKey(appKey) })
+            add(com.windows11.app.model.Win11MenuEntry("Pin / Unpin Taskbar") { viewModel.pinToTaskbar(appKey) })
             if (androidApp != null) {
-                DropdownMenuItem(
-                    text = { Text("Send to Desktop", color = colors.textPrimary, fontSize = 12.sp) },
-                    onClick = {
-                        showMenu = false
-                        viewModel.addAndroidAppToDesktop(androidApp)
-                    }
-                )
+                add(com.windows11.app.model.Win11MenuEntry("Send to Desktop") { viewModel.addAndroidAppToDesktop(androidApp) })
             }
-            DropdownMenuItem(
-                text = { Text("Unpin from Start", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    showMenu = false
-                    viewModel.pinToStart(appKey)
-                }
-            )
+            add(com.windows11.app.model.Win11MenuEntry("Unpin from Start") { viewModel.pinToStart(appKey) })
         }
+        viewModel.showContextMenu(viewModel.workspaceWidthDp / 2f, viewModel.workspaceHeightDp / 2f, entries)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(5.dp))
+            .combinedClickable(
+                onClick = { viewModel.launchByAppKey(appKey) },
+                onLongClick = { openMenu() }
+            )
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (builtIn != null) {
+            BuiltInAppIcon(appId = builtIn, size = 32.dp)
+        } else if (androidApp != null) {
+            AndroidAppIcon(packageName = androidApp.packageName, viewModel = viewModel, size = 32.dp)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = title,
+            color = colors.textPrimary,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -565,86 +529,49 @@ fun AndroidAppListRow(
     viewModel: DesktopViewModel
 ) {
     val colors = LocalWin11Colors.current
-    var menuExpanded by remember { mutableStateOf(false) }
 
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
-                .combinedClickable(
-                    onClick = { viewModel.launchAndroidApp(app.packageName) },
-                    onLongClick = { menuExpanded = true }
-                )
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AndroidAppIcon(packageName = app.packageName, viewModel = viewModel, size = 26.dp)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = app.label,
-                color = colors.textPrimary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.background(colors.flyoutBg)
-        ) {
-            DropdownMenuItem(
-                text = { Text("Open in Windows 11 Window", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
+    fun openMenu() {
+        viewModel.showContextMenu(
+            viewModel.workspaceWidthDp / 2f,
+            viewModel.workspaceHeightDp / 2f - 40f,
+            listOf(
+                com.windows11.app.model.Win11MenuEntry("Open in Windows 11 Window") {
                     viewModel.launchAndroidApp(app.packageName, forceFreeform = true)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Open Fullscreen", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
+                },
+                com.windows11.app.model.Win11MenuEntry("Open Fullscreen") {
                     viewModel.launchAndroidApp(app.packageName, forceFreeform = false)
-                }
+                },
+                com.windows11.app.model.Win11MenuEntry("", isDivider = true),
+                com.windows11.app.model.Win11MenuEntry("Pin / Unpin Start") { viewModel.pinToStart("android:${app.packageName}") },
+                com.windows11.app.model.Win11MenuEntry("Pin / Unpin Taskbar") { viewModel.pinToTaskbar("android:${app.packageName}") },
+                com.windows11.app.model.Win11MenuEntry("Send to Desktop") { viewModel.addAndroidAppToDesktop(app) },
+                com.windows11.app.model.Win11MenuEntry("", isDivider = true),
+                com.windows11.app.model.Win11MenuEntry("App Info") { viewModel.systemController.openAndroidAppInfo(app.packageName) },
+                com.windows11.app.model.Win11MenuEntry("Uninstall", destructive = true) { viewModel.systemController.requestUninstallApp(app.packageName) }
             )
-            DropdownMenuItem(
-                text = { Text("Pin / Unpin Start", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
-                    viewModel.pinToStart("android:${app.packageName}")
-                }
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(5.dp))
+            .combinedClickable(
+                onClick = { viewModel.launchAndroidApp(app.packageName) },
+                onLongClick = { openMenu() }
             )
-            DropdownMenuItem(
-                text = { Text("Pin / Unpin Taskbar", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
-                    viewModel.pinToTaskbar("android:${app.packageName}")
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Send to Desktop", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
-                    viewModel.addAndroidAppToDesktop(app)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("App Info", color = colors.textPrimary, fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
-                    viewModel.systemController.openAndroidAppInfo(app.packageName)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Uninstall", color = Color(0xFFFF6B6B), fontSize = 12.sp) },
-                onClick = {
-                    menuExpanded = false
-                    viewModel.systemController.requestUninstallApp(app.packageName)
-                }
-            )
-        }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AndroidAppIcon(packageName = app.packageName, viewModel = viewModel, size = 26.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = app.label,
+            color = colors.textPrimary,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

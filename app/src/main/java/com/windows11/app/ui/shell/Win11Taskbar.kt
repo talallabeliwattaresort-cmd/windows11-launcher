@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -223,85 +227,84 @@ fun Win11Taskbar(
                     val isOpen = matchingWindows.isNotEmpty() || isAndroidRunning
                     val isActive = matchingWindows.any { it.id == viewModel.activeWindowId && !it.isMinimized }
 
-                    var menuExpanded by remember { mutableStateOf(false) }
+                    var hovered by remember { mutableStateOf(false) }
+                    var itemXdp by remember { mutableStateOf(200f) }
+                    val density = LocalDensity.current
 
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 40.dp, height = 38.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(if (isActive) colors.surfaceHover else Color.Transparent)
-                                .combinedClickable(
-                                    onClick = {
-                                        if (builtIn != null) viewModel.onTaskbarBuiltInClick(builtIn)
-                                        else if (androidPkg != null) viewModel.launchAndroidApp(androidPkg)
-                                    },
-                                    onLongClick = { menuExpanded = true }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
+                    fun openTaskbarMenu() {
+                        val entries = buildList {
                             if (builtIn != null) {
-                                BuiltInAppIcon(
-                                    appId = builtIn,
-                                    size = 24.dp,
-                                    recycleBinHasItems = viewModel.recycleBin.isNotEmpty()
-                                )
-                            } else if (androidPkg != null) {
-                                AndroidAppIcon(packageName = androidPkg, viewModel = viewModel, size = 24.dp)
-                            }
-
-                            // Authentic Windows 11 active / minimized pill
-                            if (isOpen) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 2.dp)
-                                        .width(if (isActive) 16.dp else 6.dp)
-                                        .height(3.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isActive) colors.accent else colors.textSecondary)
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(colors.flyoutBg)
-                        ) {
-                            if (builtIn != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Open new window", color = colors.textPrimary, fontSize = 12.sp) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        viewModel.openBuiltInApp(builtIn, forceNewInstance = true)
-                                    }
-                                )
+                                add(com.windows11.app.model.Win11MenuEntry("Open new window") {
+                                    viewModel.openBuiltInApp(builtIn, forceNewInstance = true)
+                                })
                             }
                             val isPinned = key in cfg.pinnedTaskbarIds
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (isPinned) "Unpin from taskbar" else "Pin to taskbar",
-                                        color = colors.textPrimary,
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    viewModel.pinToTaskbar(key)
-                                }
-                            )
+                            add(com.windows11.app.model.Win11MenuEntry(
+                                if (isPinned) "Unpin from taskbar" else "Pin to taskbar"
+                            ) { viewModel.pinToTaskbar(key) })
                             if (isOpen) {
-                                DropdownMenuItem(
-                                    text = { Text("Close window", color = Color(0xFFFF6B6B), fontSize = 12.sp) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        matchingWindows.forEach { viewModel.closeWindow(it.id) }
-                                        if (androidPkg != null) viewModel.closeRunningAndroidApp(androidPkg)
-                                    }
-                                )
+                                add(com.windows11.app.model.Win11MenuEntry("", isDivider = true))
+                                add(com.windows11.app.model.Win11MenuEntry("Close window", destructive = true) {
+                                    matchingWindows.forEach { viewModel.closeWindow(it.id) }
+                                    if (androidPkg != null) viewModel.closeRunningAndroidApp(androidPkg)
+                                })
                             }
+                        }
+                        viewModel.showContextMenu(itemXdp - 60f, viewModel.workspaceHeightDp - 140f, entries)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(width = 40.dp, height = 38.dp)
+                            .onGloballyPositioned { coords ->
+                                itemXdp = with(density) { coords.positionInRoot().x.toDp().value }
+                            }
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(if (isActive || hovered) colors.surfaceHover else Color.Transparent)
+                            .pointerInput(key) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        when {
+                                            ev.type == PointerEventType.Enter -> hovered = true
+                                            ev.type == PointerEventType.Exit -> hovered = false
+                                            ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed -> {
+                                                ev.changes.forEach { it.consume() }
+                                                openTaskbarMenu()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (builtIn != null) viewModel.onTaskbarBuiltInClick(builtIn)
+                                    else if (androidPkg != null) viewModel.launchAndroidApp(androidPkg)
+                                },
+                                onLongClick = { openTaskbarMenu() }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (builtIn != null) {
+                            BuiltInAppIcon(
+                                appId = builtIn,
+                                size = 24.dp,
+                                recycleBinHasItems = viewModel.recycleBin.isNotEmpty()
+                            )
+                        } else if (androidPkg != null) {
+                            AndroidAppIcon(packageName = androidPkg, viewModel = viewModel, size = 24.dp)
+                        }
+
+                        if (isOpen) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 2.dp)
+                                    .width(if (isActive) 16.dp else 6.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isActive) colors.accent else colors.textSecondary)
+                            )
                         }
                     }
                 }

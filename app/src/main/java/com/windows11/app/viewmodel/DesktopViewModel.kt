@@ -73,6 +73,11 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     val snapGroups = mutableStateListOf<com.windows11.app.model.SnapGroup>()
     private var shakeRestorableIds: Set<String> = emptySet()
 
+    // Pure in-window Fluent Context Menu (never uses Android PopupWindow, so Android bars never flash back!)
+    var activeContextMenu by mutableStateOf<com.windows11.app.model.Win11MenuRequest?>(null)
+    // Pure Windows 11 Screen Pinning Lock (disables Android notification shade & nav bar at OS level!)
+    var pureWindowsPinActive by mutableStateOf(false)
+
     // Viewport dimensions (updated from Desktop Root BoxWithConstraints)
     var workspaceWidthDp by mutableStateOf(1024f)
     var workspaceHeightDp by mutableStateOf(600f)
@@ -164,6 +169,12 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         if (activeFlyout != ActiveFlyout.NONE) {
             activeFlyout = ActiveFlyout.NONE
         }
+        activeContextMenu = null
+        snapLayoutsOpenForWindowId = null
+    }
+
+    fun showContextMenu(xDp: Float, yDp: Float, entries: List<com.windows11.app.model.Win11MenuEntry>) {
+        activeContextMenu = com.windows11.app.model.Win11MenuRequest(xDp, yDp, entries)
     }
 
     // ---- Window Manager & Multitasking ----
