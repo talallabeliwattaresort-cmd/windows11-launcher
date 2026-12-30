@@ -201,11 +201,78 @@ fun SettingsApp(
                         }
                     }
 
+                    val accEnabled = viewModel.systemController.isAccessibilityServiceEnabled()
+                    val notifEnabled = viewModel.systemController.isNotificationListenerEnabled()
+
+                    // System-Wide Windows 11 Taskbar Setup Hub (Replaces Android Taskbar across ALL apps!)
+                    item {
+                        SettingsToggleCard(
+                            title = "System-Wide Windows 11 Taskbar (Over ALL Apps)",
+                            subtitle = "Keeps the Windows 11 Taskbar, Start Menu, Quick Settings, and Live Notification Center active over YouTube, Chrome, and every Android app",
+                            checked = cfg.systemWideTaskbarEnabled,
+                            onCheckedChange = { checked ->
+                                viewModel.updateConfig { it.copy(systemWideTaskbarEnabled = checked) }
+                            }
+                        )
+                    }
+
+                    item {
+                        SettingsCard(
+                            title = "System-Wide Windows 11 Permissions (3 Quick Taps)",
+                            subtitle = buildString {
+                                append("1. Overlay Bar (Taskbar & Title Bar over apps): ")
+                                append(if (overlayGranted) "ACTIVE ✓\n" else "Tap below to allow\n")
+                                append("2. Accessibility Service (Auto-detect apps, Split-Screen, Lock, Recents, Back): ")
+                                append(if (accEnabled) "ACTIVE ✓\n" else "Enable 'Windows 11 Taskbar & Window Manager'\n")
+                                append("3. Real Notifications (Show tablet notifications in Windows 11): ")
+                                append(if (notifEnabled) "ACTIVE ✓" else "Allow 'Windows 11 Notification Center'")
+                            }
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Win11FluentButton(
+                                        text = if (overlayGranted) "1. Overlay ✓" else "1. Enable Overlay",
+                                        accent = !overlayGranted,
+                                        onClick = { viewModel.systemController.openOverlayPermissionSettings() }
+                                    )
+                                    Win11FluentButton(
+                                        text = if (accEnabled) "2. Accessibility ✓" else "2. Enable Accessibility",
+                                        accent = !accEnabled,
+                                        onClick = { viewModel.systemController.openAccessibilitySettings() }
+                                    )
+                                    Win11FluentButton(
+                                        text = if (notifEnabled) "3. Notifications ✓" else "3. Enable Notifications",
+                                        accent = !notifEnabled,
+                                        onClick = { viewModel.systemController.openNotificationListenerSettings() }
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Win11FluentButton(
+                                        text = "Copy ADB Command (Hide Stock Android Taskbar)",
+                                        accent = false,
+                                        onClick = {
+                                            viewModel.systemController.copyToClipboard(
+                                                "Hide Android Taskbar",
+                                                "adb shell settings put secure taskbar_enabled 0"
+                                            )
+                                            viewModel.showToast("Copied: adb shell settings put secure taskbar_enabled 0")
+                                        }
+                                    )
+                                    Win11FluentButton(
+                                        text = "Open Developer Options",
+                                        accent = !freeformEnabled,
+                                        onClick = { viewModel.systemController.openDeveloperOptions() }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Hide Android Navigation Bar, Tablet Taskbar & Notification Drawer Card
                     item {
                         SettingsCard(
-                            title = "Hide Android Navigation Bar, Tablet Taskbar & Notification Drawer",
-                            subtitle = "1. Pure Windows 11 Lock (Screen Pinning): Completely blocks the Android top notification drawer & bottom navigation bar while working inside Windows 11.\n2. Blackview Tab 60 Pro Tip: Switch Android System Navigation to 'Gesture navigation' (removes the bottom 3-button bar across ALL apps!)."
+                            title = "Hide Android Navigation Bar & Notification Drawer",
+                            subtitle = "1. Pure Windows 11 Lock (Screen Pinning): Completely blocks Android's top notification drawer & bottom nav bar while working on Desktop.\n2. Blackview Tab 60 Pro Tip: Switch Android System Navigation to 'Gesture navigation' to remove the bottom 3-button bar everywhere."
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Win11FluentButton(
@@ -214,7 +281,7 @@ fun SettingsApp(
                                     onClick = {
                                         viewModel.pureWindowsPinActive = !viewModel.pureWindowsPinActive
                                         viewModel.showToast(
-                                            if (viewModel.pureWindowsPinActive) "Pure Windows 11 Lock enabled (Android drawer & nav disabled)"
+                                            if (viewModel.pureWindowsPinActive) "Pure Windows 11 Lock enabled"
                                             else "Pure Windows 11 Lock turned off"
                                         )
                                     }
@@ -223,32 +290,6 @@ fun SettingsApp(
                                     text = "Android Navigation Settings",
                                     accent = false,
                                     onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) }
-                                )
-                            }
-                        }
-                    }
-
-                    // Windowed Android Apps Control Card (Overlay Title Bar + Freeform Multi-Window)
-                    item {
-                        SettingsCard(
-                            title = "Windowed Android Apps (Minimize / Maximize / Close)",
-                            subtitle = buildString {
-                                append("1. Windows 11 Title Bar & Taskbar Overlay: ")
-                                append(if (overlayGranted) "ACTIVE ✓\n" else "Needs 'Display over other apps' permission\n")
-                                append("2. Android Freeform Floating Windows: ")
-                                append(if (freeformEnabled) "ACTIVE ✓" else "Enable in Developer Options → 'Enable freeform windows' + 'Force activities to be resizable', then reboot tablet.")
-                            }
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Win11FluentButton(
-                                    text = if (overlayGranted) "Overlay Active ✓" else "Enable Title Bar Overlay",
-                                    accent = !overlayGranted,
-                                    onClick = { viewModel.systemController.openOverlayPermissionSettings() }
-                                )
-                                Win11FluentButton(
-                                    text = "Open Developer Options",
-                                    accent = !freeformEnabled,
-                                    onClick = { viewModel.systemController.openDeveloperOptions() }
                                 )
                             }
                         }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -307,8 +308,11 @@ fun Win11NotificationsAndCalendarFlyout(
     val headerDate = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()) }
     val monthTitle = remember(monthOffset) { SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time) }
 
+    val liveAndroidNotifs by com.windows11.app.data.SystemBridge.liveNotifications.collectAsState()
+    val notifListenerEnabled = viewModel.systemController.isNotificationListenerEnabled()
+
     Column(
-        modifier = modifier.width(336.dp),
+        modifier = modifier.width(344.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Surface(
@@ -323,7 +327,12 @@ fun Win11NotificationsAndCalendarFlyout(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Notifications", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Notifications (${liveAndroidNotifs.size + viewModel.notifications.size})",
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.DoNotDisturb,
@@ -335,18 +344,37 @@ fun Win11NotificationsAndCalendarFlyout(
                                     viewModel.updateConfig { it.copy(doNotDisturb = !it.doNotDisturb) }
                                 }
                         )
-                        if (viewModel.notifications.isNotEmpty()) {
+                        if (liveAndroidNotifs.isNotEmpty() || viewModel.notifications.isNotEmpty()) {
                             Text(
                                 text = "Clear all",
                                 color = colors.accent,
                                 fontSize = 11.sp,
-                                modifier = Modifier.clickable { viewModel.clearNotifications() }
+                                modifier = Modifier.clickable {
+                                    com.windows11.app.data.SystemBridge.cancelAllNotifications()
+                                    viewModel.clearNotifications()
+                                }
                             )
                         }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                if (viewModel.notifications.isEmpty()) {
+                if (!notifListenerEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.accentLight)
+                            .clickable { viewModel.systemController.openNotificationListenerSettings() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Show real Android notifications here", color = colors.textPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("Enable", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (liveAndroidNotifs.isEmpty() && viewModel.notifications.isEmpty()) {
                     Text(
                         text = "No new notifications",
                         color = colors.textSecondary,
@@ -355,7 +383,46 @@ fun Win11NotificationsAndCalendarFlyout(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        viewModel.notifications.take(3).forEach { notif ->
+                        liveAndroidNotifs.take(4).forEach { notif ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.surfaceCard)
+                                    .clickable {
+                                        viewModel.dismissFlyouts()
+                                        val opened = runCatching { notif.contentIntent?.send(); true }.getOrDefault(false)
+                                        if (!opened) viewModel.launchAndroidApp(notif.packageName)
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                com.windows11.app.ui.components.AndroidAppIcon(
+                                    packageName = notif.packageName,
+                                    viewModel = viewModel,
+                                    size = 24.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(notif.appName, color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(notif.title, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (notif.text.isNotBlank()) {
+                                        Text(notif.text, color = colors.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                if (notif.isClearable) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Dismiss",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clickable { com.windows11.app.data.SystemBridge.cancelNotification(notif.key) }
+                                    )
+                                }
+                            }
+                        }
+                        viewModel.notifications.take(2).forEach { notif ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -72,7 +72,30 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Provides Windows 11 window title bar controls (minimize, maximize, close) and persistent taskbar overlay while using Android apps." />
+                android:value="Provides Windows 11 window title bar controls (minimize, maximize, close) and persistent system-wide taskbar overlay while using Android apps." />
+        </service>
+
+        <service
+            android:name=".service.Win11AccessibilityService"
+            android:exported="true"
+            android:label="Windows 11 Taskbar &amp; Window Manager"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".service.Win11NotificationListener"
+            android:exported="true"
+            android:label="Windows 11 Notification Center"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <provider

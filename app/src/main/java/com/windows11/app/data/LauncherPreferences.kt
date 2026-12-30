@@ -36,6 +36,7 @@ class LauncherPreferences(context: Context) {
             use24HourClock = prefs.getBoolean("use_24h_clock", defaultCfg.use24HourClock),
             showSeconds = prefs.getBoolean("show_seconds", defaultCfg.showSeconds),
             launchAndroidInFreeform = prefs.getBoolean("freeform_launch", defaultCfg.launchAndroidInFreeform),
+            systemWideTaskbarEnabled = prefs.getBoolean("system_wide_taskbar", defaultCfg.systemWideTaskbarEnabled),
             snapWindowsEnabled = prefs.getBoolean("snap_windows", defaultCfg.snapWindowsEnabled),
             snapBarOnTopDrag = prefs.getBoolean("snap_bar_top", defaultCfg.snapBarOnTopDrag),
             snapAssistEnabled = prefs.getBoolean("snap_assist", defaultCfg.snapAssistEnabled),
@@ -66,6 +67,7 @@ class LauncherPreferences(context: Context) {
             .putBoolean("use_24h_clock", config.use24HourClock)
             .putBoolean("show_seconds", config.showSeconds)
             .putBoolean("freeform_launch", config.launchAndroidInFreeform)
+            .putBoolean("system_wide_taskbar", config.systemWideTaskbarEnabled)
             .putBoolean("snap_windows", config.snapWindowsEnabled)
             .putBoolean("snap_bar_top", config.snapBarOnTopDrag)
             .putBoolean("snap_assist", config.snapAssistEnabled)

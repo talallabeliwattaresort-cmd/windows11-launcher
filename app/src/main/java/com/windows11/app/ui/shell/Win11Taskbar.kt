@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,13 +93,16 @@ fun Win11Taskbar(
         SimpleDateFormat("M/d/yyyy", Locale.getDefault()).format(Date(nowMillis))
     }
 
-    // Combine Pinned apps + Running Built-in Windows + Running Android Apps (like YouTube!)
+    val liveNotifs by com.windows11.app.data.SystemBridge.liveNotifications.collectAsState()
+    val bridgeRunning by com.windows11.app.data.SystemBridge.recentRunningPackages.collectAsState()
+
+    // Combine Pinned apps + Running Built-in Windows + Running Android Apps (including Accessibility-tracked apps!)
     val runningBuiltIns = viewModel.windows
         .filter { it.desktopIndex == viewModel.currentDesktopIndex }
         .map { "builtin:${it.appId.name}" }
         .distinct()
-    val runningAndroid = viewModel.runningAndroidPackages.map { "android:$it" }
-    val taskbarKeys = remember(cfg.pinnedTaskbarIds, runningBuiltIns, runningAndroid.toList()) {
+    val runningAndroid = (viewModel.runningAndroidPackages + bridgeRunning).distinct().map { "android:$it" }
+    val taskbarKeys = remember(cfg.pinnedTaskbarIds, runningBuiltIns, runningAndroid) {
         (cfg.pinnedTaskbarIds + runningBuiltIns + runningAndroid).distinct()
     }
 
@@ -353,8 +357,8 @@ fun Win11Taskbar(
                     )
                 }
 
-                // Right-aligned Windows 11 Time & Date
-                Column(
+                // Right-aligned Windows 11 Time & Date + Live Notification Count Badge
+                Row(
                     modifier = Modifier
                         .height(38.dp)
                         .clip(RoundedCornerShape(5.dp))
@@ -363,23 +367,41 @@ fun Win11Taskbar(
                         )
                         .clickable { viewModel.toggleFlyout(ActiveFlyout.NOTIFICATIONS) }
                         .padding(horizontal = 8.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.Center
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = timeText,
-                        color = colors.textPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        lineHeight = 13.sp
-                    )
-                    Text(
-                        text = dateText,
-                        color = colors.textPrimary.copy(alpha = 0.85f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        lineHeight = 13.sp
-                    )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = timeText,
+                            color = colors.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 13.sp
+                        )
+                        Text(
+                            text = dateText,
+                            color = colors.textPrimary.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 13.sp
+                        )
+                    }
+                    if (liveNotifs.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (liveNotifs.size > 9) "9+" else liveNotifs.size.toString(),
+                                color = colors.accentText,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
 
                 // Far-right Show Desktop sliver (Win+D)

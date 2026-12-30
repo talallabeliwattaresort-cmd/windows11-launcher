@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Windows 11</string>
+    <string name="accessibility_service_description">Keeps the Windows 11 Taskbar and Window Title Bar synced with your active Android apps and enables Split-Screen, Lock Screen, Recents, Back, and Screenshot controls from the Windows 11 taskbar.</string>
 </resources>

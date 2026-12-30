@@ -123,6 +123,31 @@ class AndroidSystemController(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun openAccessibilitySettings() {
+        openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    }
+
+    fun openNotificationListenerSettings() {
+        openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    }
+
+    fun isNotificationListenerEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.contains(context.packageName) || SystemBridge.isNotificationListenerRunning.value
+    }
+
+    fun isAccessibilityServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled.contains(context.packageName) || SystemBridge.isAccessibilityRunning.value
+    }
+
+    fun copyToClipboard(label: String, text: String) {
+        runCatching {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+        }
+    }
+
     /**
      * Launches an installed Android app in Freeform desktop window bounds when enabled,
      * WITHOUT FLAG_ACTIVITY_LAUNCH_ADJACENT (which breaks freeform on Android 14/15).
