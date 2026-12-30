@@ -1,6 +1,5 @@
 package com.windows11.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -11,12 +10,17 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,8 +56,10 @@ import com.windows11.app.ui.apps.RecycleBinApp
 import com.windows11.app.ui.apps.SettingsApp
 import com.windows11.app.ui.apps.TaskManagerApp
 import com.windows11.app.ui.apps.TerminalApp
+import com.windows11.app.ui.components.Win11FluentButton
 import com.windows11.app.ui.components.Win11Wallpaper
 import com.windows11.app.ui.components.Win11WallpaperView
+import com.windows11.app.ui.components.Windows11LogoIcon
 import com.windows11.app.ui.shell.DesktopContextMenu
 import com.windows11.app.ui.shell.Win11AltTabOverlay
 import com.windows11.app.ui.shell.Win11DesktopIconGrid
@@ -76,22 +82,18 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
     var snapPreview by remember { mutableStateOf(SnapRegion.NONE) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Wallpaper Layer
         Win11WallpaperView(
             wallpaper = Win11Wallpaper.fromId(cfg.wallpaperId),
             customWallpaperUri = cfg.customWallpaperUri,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Main Desktop Workspace + Bottom Taskbar
         Column(modifier = Modifier.fillMaxSize()) {
-            // Desktop Workspace Area (above Taskbar)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .pointerInput(Unit) {
-                        // Support real Bluetooth Mouse right-click on desktop!
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -109,13 +111,11 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     viewModel.workspaceHeightDp = hDp
                 }
 
-                // Desktop Icons Grid
                 Win11DesktopIconGrid(
                     viewModel = viewModel,
                     onRequestDesktopMenu = { desktopMenuOpen = true }
                 )
 
-                // Desktop Right-Click / Long-Press Context Menu
                 Box(modifier = Modifier.align(Alignment.Center)) {
                     DesktopContextMenu(
                         expanded = desktopMenuOpen,
@@ -124,7 +124,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     )
                 }
 
-                // Open Windows on Current Virtual Desktop
                 val desktopWindows = viewModel.windows
                     .filter { it.desktopIndex == viewModel.currentDesktopIndex && !it.isMinimized }
                     .sortedBy { it.zIndex }
@@ -136,6 +135,10 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                             isActive = win.id == viewModel.activeWindowId,
                             workspaceWidthDp = wDp,
                             workspaceHeightDp = hDp,
+                            snapEnabled = cfg.snapWindowsEnabled,
+                            snapBarEnabled = cfg.snapBarOnTopDrag,
+                            externalSnapPopupOpen = viewModel.snapLayoutsOpenForWindowId == win.id,
+                            onDismissExternalSnapPopup = { viewModel.snapLayoutsOpenForWindowId = null },
                             onFocus = { viewModel.focusWindow(win.id) },
                             onMinimize = { viewModel.minimizeWindow(win.id) },
                             onToggleMaximize = { viewModel.toggleMaximizeWindow(win.id) },
@@ -143,7 +146,12 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                             onSnap = { region -> viewModel.snapWindow(win.id, region) },
                             onMove = { dx, dy -> viewModel.moveWindow(win.id, dx, dy) },
                             onResize = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh) },
-                            onSnapPreviewChange = { snapPreview = it }
+                            onSnapPreviewChange = { snapPreview = it },
+                            onTopSnapBarChange = { show, id ->
+                                viewModel.showTopSnapBar = show
+                                viewModel.draggingWindowId = id
+                            },
+                            onTitleBarShake = { viewModel.onTitleBarShake(win.id) }
                         ) {
                             when (win.appId) {
                                 BuiltInAppId.THIS_PC -> FileExplorerApp(viewModel, initialPath = win.launchArg, startOnThisPc = true)
@@ -164,14 +172,52 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     }
                 }
 
-                // Aero Snap Ghost Preview Overlay
+                // Authentic Windows 11 Top-Edge Snap Bar (slides down when dragging a window toward top!)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = viewModel.showTopSnapBar && viewModel.draggingWindowId != null,
+                    enter = fadeIn() + slideInVertically { -it },
+                    exit = fadeOut() + slideOutVertically { -it },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    com.windows11.app.ui.window.Win11TopSnapBar(
+                        onSelectRegion = { region ->
+                            val targetId = viewModel.draggingWindowId ?: viewModel.activeWindowId
+                            if (targetId != null) viewModel.snapWindow(targetId, region)
+                            viewModel.showTopSnapBar = false
+                            viewModel.draggingWindowId = null
+                        },
+                        onDismiss = {
+                            viewModel.showTopSnapBar = false
+                            viewModel.draggingWindowId = null
+                        }
+                    )
+                }
+
+                // Authentic Windows 11 Snap Assist (fills companion zone with remaining open windows!)
+                val assistRegion = viewModel.snapAssistTargetRegion
+                val assistSourceId = viewModel.snapAssistSourceWindowId
+                if (assistRegion != null && assistSourceId != null) {
+                    val candidates = viewModel.windows.filter {
+                        it.id != assistSourceId && it.desktopIndex == viewModel.currentDesktopIndex
+                    }
+                    if (candidates.isNotEmpty()) {
+                        com.windows11.app.ui.window.Win11SnapAssistOverlay(
+                            targetRegion = assistRegion,
+                            candidateWindows = candidates,
+                            workspaceWidthDp = wDp,
+                            workspaceHeightDp = hDp,
+                            onPickWindow = { pickedId -> viewModel.applySnapAssistChoice(pickedId) },
+                            onDismiss = { viewModel.dismissSnapAssist() }
+                        )
+                    }
+                }
+
                 AeroSnapGhostOverlay(
                     region = snapPreview,
                     workspaceWidthDp = wDp,
                     workspaceHeightDp = hDp
                 )
 
-                // Click-outside scrim when a flyout is active
                 if (viewModel.activeFlyout != ActiveFlyout.NONE) {
                     Box(
                         modifier = Modifier
@@ -183,7 +229,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     )
                 }
 
-                // Start Menu / Search Flyout
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewModel.activeFlyout == ActiveFlyout.START_MENU ||
                         viewModel.activeFlyout == ActiveFlyout.SEARCH,
@@ -199,7 +244,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     )
                 }
 
-                // Widgets Board (Left slide-in)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewModel.activeFlyout == ActiveFlyout.WIDGETS,
                     enter = fadeIn() + slideInHorizontally { -it / 2 },
@@ -211,7 +255,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     Win11WidgetsBoard(viewModel = viewModel)
                 }
 
-                // Quick Settings Flyout (Bottom-Right)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewModel.activeFlyout == ActiveFlyout.QUICK_SETTINGS,
                     enter = fadeIn() + slideInVertically { it / 5 },
@@ -223,7 +266,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     Win11QuickSettingsFlyout(viewModel = viewModel)
                 }
 
-                // Notifications & Calendar Flyout (Bottom-Right)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewModel.activeFlyout == ActiveFlyout.NOTIFICATIONS,
                     enter = fadeIn() + slideInHorizontally { it / 3 },
@@ -235,7 +277,6 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     Win11NotificationsAndCalendarFlyout(viewModel = viewModel)
                 }
 
-                // Task View (Virtual Desktops)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = viewModel.activeFlyout == ActiveFlyout.TASK_VIEW,
                     enter = fadeIn(),
@@ -245,12 +286,72 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                     Win11TaskViewOverlay(viewModel = viewModel)
                 }
 
-                // Alt+Tab Window Switcher
                 if (viewModel.activeFlyout == ActiveFlyout.ALT_TAB) {
                     Win11AltTabOverlay(viewModel = viewModel)
                 }
 
-                // Fluent Toast Banner
+                // Authentic Windows 11 Setup Dialog for Floating Title Bar (— □ ✕) over Android apps
+                val pendingPkg = viewModel.overlaySetupPromptPackage
+                if (pendingPkg != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x70000000))
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() }
+                            ) {},
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier.width(440.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.flyoutBg,
+                            border = BorderStroke(1.dp, colors.flyoutBorder),
+                            shadowElevation = 24.dp
+                        ) {
+                            Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Windows11LogoIcon(size = 22.dp)
+                                    Text(
+                                        "Enable Windows 11 Window Controls",
+                                        color = colors.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    "Allow \"Display over other apps\" so Android apps like YouTube, Chrome, and WhatsApp open with a genuine Windows 11 Title Bar (Minimize —, Maximize □, Close ✕) and persistent Taskbar.",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Win11FluentButton(
+                                        text = "Open Anyway",
+                                        accent = false,
+                                        onClick = { viewModel.dismissOverlayPromptAndLaunch() }
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Win11FluentButton(
+                                        text = "Enable Window Controls",
+                                        accent = true,
+                                        onClick = {
+                                            viewModel.overlaySetupPromptPackage = null
+                                            viewModel.systemController.openOverlayPermissionSettings()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val toast = viewModel.toastMessage
                 androidx.compose.animation.AnimatedVisibility(
                     visible = toast != null,
@@ -261,7 +362,7 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                         .padding(top = 12.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = colors.flyoutBg,
                         border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.6f)),
                         shadowElevation = 10.dp
@@ -277,11 +378,9 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
                 }
             }
 
-            // Bottom Windows 11 Taskbar
             Win11Taskbar(viewModel = viewModel)
         }
 
-        // Night Light Warm Blue-Light Filter Overlay (non-interactive)
         if (cfg.nightLightEnabled) {
             Box(
                 modifier = Modifier
@@ -290,8 +389,7 @@ fun Win11DesktopScreen(viewModel: DesktopViewModel) {
             )
         }
 
-        // Windows 11 Lock Screen Overlay
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = viewModel.isLocked,
             enter = fadeIn(),
             exit = fadeOut()

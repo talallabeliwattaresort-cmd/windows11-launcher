@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,8 +36,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,11 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +60,8 @@ import com.windows11.app.model.DesktopIconSize
 import com.windows11.app.model.OrientationMode
 import com.windows11.app.theme.LocalWin11Colors
 import com.windows11.app.theme.Win11AccentPreset
+import com.windows11.app.ui.components.Win11FluentButton
+import com.windows11.app.ui.components.Win11ToggleSwitch
 import com.windows11.app.ui.components.Win11Wallpaper
 import com.windows11.app.ui.shell.AndroidAppListRow
 import com.windows11.app.viewmodel.DesktopViewModel
@@ -105,20 +107,21 @@ fun SettingsApp(
 
     val cfg = viewModel.config
     val status = viewModel.systemStatus
+    val overlayGranted = viewModel.systemController.canDrawOverlays()
+    val freeformEnabled = viewModel.systemController.isAndroidFreeformEnabled()
 
     Row(modifier = Modifier.fillMaxSize().background(colors.windowBg)) {
-        // Left Navigation Sidebar
+        // Left Navigation Sidebar (Win11 Settings Mica Sidebar)
         Column(
             modifier = Modifier
-                .width(210.dp)
+                .width(214.dp)
                 .fillMaxHeight()
                 .background(colors.windowSidebarBg)
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            // User Header
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -143,14 +146,22 @@ fun SettingsApp(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) colors.accentLight else Color.Transparent)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (selected) colors.surfaceHover else Color.Transparent)
                         .clickable { activeSection = sec }
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(sec.icon, contentDescription = null, tint = if (selected) colors.accent else colors.textSecondary, modifier = Modifier.size(18.dp))
+                    // Authentic Win11 left accent indicator bar
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(14.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) colors.accent else Color.Transparent)
+                    )
+                    Icon(sec.icon, contentDescription = null, tint = if (selected) colors.accent else colors.textSecondary, modifier = Modifier.size(16.dp))
                     Text(sec.label, color = colors.textPrimary, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
@@ -158,13 +169,13 @@ fun SettingsApp(
 
         Box(Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
 
-        // Right Settings Detail Pane
+        // Right Detail Pane
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 Text(
@@ -182,35 +193,85 @@ fun SettingsApp(
                             title = status.deviceModel,
                             subtitle = "Android ${status.androidVersion} • ${status.cpuCores} Cores • ${status.ramTotalMb} MB RAM • ${String.format(Locale.US, "%.0f", status.storageTotalGb)} GB Storage"
                         ) {
-                            WinButton(
-                                text = if (status.isDefaultLauncher) "Default Launcher Active" else "Set Windows 11 as Default Home",
-                                accent = !status.isDefaultLauncher
-                            ) {
-                                viewModel.systemController.openDefaultLauncherChooser()
+                            Win11FluentButton(
+                                text = if (status.isDefaultLauncher) "Default Home Active" else "Set Windows 11 as Default Home",
+                                accent = !status.isDefaultLauncher,
+                                onClick = { viewModel.systemController.openDefaultLauncherChooser() }
+                            )
+                        }
+                    }
+
+                    // Windowed Android Apps Control Card (Overlay Title Bar + Freeform Multi-Window)
+                    item {
+                        SettingsCard(
+                            title = "Windowed Android Apps (Minimize / Maximize / Close)",
+                            subtitle = buildString {
+                                append("1. Windows 11 Title Bar & Taskbar Overlay: ")
+                                append(if (overlayGranted) "ACTIVE ✓\n" else "Needs 'Display over other apps' permission\n")
+                                append("2. Android Freeform Floating Windows: ")
+                                append(if (freeformEnabled) "ACTIVE ✓" else "Enable in Developer Options → 'Enable freeform windows' + 'Force activities to be resizable', then reboot tablet.")
+                            }
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Win11FluentButton(
+                                    text = if (overlayGranted) "Overlay Active ✓" else "Enable Title Bar Overlay",
+                                    accent = !overlayGranted,
+                                    onClick = { viewModel.systemController.openOverlayPermissionSettings() }
+                                )
+                                Win11FluentButton(
+                                    text = "Open Developer Options",
+                                    accent = !freeformEnabled,
+                                    onClick = { viewModel.systemController.openDeveloperOptions() }
+                                )
                             }
                         }
                     }
 
                     item {
                         SettingsToggleCard(
-                            title = "Multitasking — Launch Android Apps in Freeform Windows",
-                            subtitle = "Uses Android 14/15 Freeform launch bounds on Blackview Tab 60 Pro (enable 'Enable freeform windows' in Android Developer Options for full multi-window support)",
+                            title = "Snap Windows (Edge, Corner & 6 Preset Layouts)",
+                            subtitle = "Drag windows to edges/corners, hover Maximize, or press Win+Z to snap into preset grids",
+                            checked = cfg.snapWindowsEnabled,
+                            onCheckedChange = { checked -> viewModel.updateConfig { it.copy(snapWindowsEnabled = checked) } }
+                        )
+                    }
+
+                    item {
+                        SettingsToggleCard(
+                            title = "Show Snap Bar when dragging window to top of screen",
+                            subtitle = "Slides down the 6-preset Windows 11 Snap Bar at the top center while dragging",
+                            checked = cfg.snapBarOnTopDrag,
+                            onCheckedChange = { checked -> viewModel.updateConfig { it.copy(snapBarOnTopDrag = checked) } }
+                        )
+                    }
+
+                    item {
+                        SettingsToggleCard(
+                            title = "Snap Assist (Suggest windows to fill companion space)",
+                            subtitle = "After snapping one window, pick another open window to automatically fill the remaining zone & form a Snap Group",
+                            checked = cfg.snapAssistEnabled,
+                            onCheckedChange = { checked -> viewModel.updateConfig { it.copy(snapAssistEnabled = checked) } }
+                        )
+                    }
+
+                    item {
+                        SettingsToggleCard(
+                            title = "Title Bar Window Shake (Aero Shake)",
+                            subtitle = "Grab a window's title bar and shake it left-right to minimize all other windows",
+                            checked = cfg.titleBarShakeEnabled,
+                            onCheckedChange = { checked -> viewModel.updateConfig { it.copy(titleBarShakeEnabled = checked) } }
+                        )
+                    }
+
+                    item {
+                        SettingsToggleCard(
+                            title = "Launch Android Apps in Freeform Window Bounds",
+                            subtitle = "Requests desktop window size when opening YouTube, Chrome, and all installed Android apps",
                             checked = cfg.launchAndroidInFreeform,
                             onCheckedChange = { checked ->
                                 viewModel.updateConfig { it.copy(launchAndroidInFreeform = checked) }
                             }
                         )
-                    }
-
-                    item {
-                        SettingsCard(
-                            title = "Android Freeform & PC Mode Setup",
-                            subtitle = "Open Android Developer Options to enable 'Enable freeform windows' & 'Force activities to be resizable' for windowed Android apps."
-                        ) {
-                            WinButton("Open Developer Options", accent = false) {
-                                viewModel.systemController.openDeveloperOptions()
-                            }
-                        }
                     }
 
                     item {
@@ -231,8 +292,8 @@ fun SettingsApp(
 
                     item {
                         SettingsToggleCard(
-                            title = "Fluent Glass Transparency (Performance Toggle)",
-                            subtitle = "Turn off for Maximum FPS Fast Mode on Unisoc T606 tablets",
+                            title = "Transparency Effects (Fluent Glass)",
+                            subtitle = "Disable for Maximum FPS Fast Mode on Unisoc T606 tablets",
                             checked = cfg.transparencyEnabled,
                             onCheckedChange = { v -> viewModel.updateConfig { it.copy(transparencyEnabled = v) } }
                         )
@@ -243,7 +304,7 @@ fun SettingsApp(
                     item {
                         SettingsToggleCard(
                             title = "Dark Mode",
-                            subtitle = "Switch between Windows 11 Dark and Light Fluent themes",
+                            subtitle = "Switch between Windows 11 Dark and Light themes",
                             checked = cfg.darkTheme,
                             onCheckedChange = { viewModel.toggleDarkTheme(it) }
                         )
@@ -252,7 +313,7 @@ fun SettingsApp(
                     item {
                         SettingsCard(
                             title = "Accent Color",
-                            subtitle = "Applied to active taskbar pills, highlights, toggles, and focus outlines"
+                            subtitle = "Applied to taskbar indicators, sliders, toggles, and focus outlines"
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Win11AccentPreset.entries.forEach { preset ->
@@ -260,10 +321,10 @@ fun SettingsApp(
                                     val selected = cfg.accentPreset == preset
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(4.dp))
                                             .background(swatch)
-                                            .border(if (selected) 2.5.dp else 1.dp, if (selected) colors.textPrimary else colors.divider, CircleShape)
+                                            .border(if (selected) 2.dp else 1.dp, if (selected) colors.textPrimary else colors.divider, RoundedCornerShape(4.dp))
                                             .clickable { viewModel.setAccentPreset(preset) },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -278,10 +339,10 @@ fun SettingsApp(
 
                     item {
                         SettingsCard(
-                            title = "Windows 11 Wallpapers",
-                            subtitle = "Choose a built-in Fluent wallpaper or pick a photo from your tablet"
+                            title = "Background",
+                            subtitle = "Official Windows 11 Bloom & Theme wallpapers, or browse your gallery"
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Win11Wallpaper.entries.take(3).forEach { wp ->
                                         WallpaperSwatch(
@@ -300,17 +361,19 @@ fun SettingsApp(
                                         ) { viewModel.setWallpaper(wp.id, null) }
                                     }
                                 }
-                                WinButton("Browse Tablet Gallery for Custom Wallpaper", accent = true) {
-                                    pickWallpaperLauncher.launch(arrayOf("image/*"))
-                                }
+                                Win11FluentButton(
+                                    text = "Browse photos",
+                                    accent = false,
+                                    onClick = { pickWallpaperLauncher.launch(arrayOf("image/*")) }
+                                )
                             }
                         }
                     }
 
                     item {
                         SettingsCard(
-                            title = "Taskbar Alignment",
-                            subtitle = "Windows 11 default Centered or Classic Left-aligned"
+                            title = "Taskbar alignment",
+                            subtitle = "Windows 11 Centered or Classic Left"
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 WinChoiceChip("Center", cfg.taskbarCentered) {
@@ -325,8 +388,8 @@ fun SettingsApp(
 
                     item {
                         SettingsCard(
-                            title = "Desktop Icon Size",
-                            subtitle = "Adjust spacing and readability for your 1280×800 display"
+                            title = "Desktop icon size",
+                            subtitle = "Adjust spacing for your 1280×800 display"
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 DesktopIconSize.entries.forEach { sz ->
@@ -342,17 +405,17 @@ fun SettingsApp(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(5.dp))
                                 .background(colors.inputBg)
-                                .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
+                                .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
                                 .padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(8.dp))
                             Box(Modifier.weight(1f)) {
-                                if (appFilter.isEmpty()) Text("Filter ${viewModel.installedApps.size} installed Android apps...", color = colors.textSecondary, fontSize = 12.sp)
+                                if (appFilter.isEmpty()) Text("Search ${viewModel.installedApps.size} installed apps", color = colors.textSecondary, fontSize = 12.sp)
                                 BasicTextField(
                                     value = appFilter,
                                     onValueChange = { appFilter = it },
@@ -372,9 +435,9 @@ fun SettingsApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(colors.surfaceCard)
-                                .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+                                .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
                         ) {
                             AndroidAppListRow(app = app, viewModel = viewModel)
                         }
@@ -384,22 +447,22 @@ fun SettingsApp(
                 SettingsSection.DEVICES -> {
                     item {
                         SettingsCard("Wi-Fi", if (status.wifiConnected) "Connected to ${status.wifiSsid} (${status.ipAddress})" else "Disconnected") {
-                            WinButton("Manage Wi-Fi", accent = false) {
+                            Win11FluentButton("Manage Wi-Fi", accent = false, onClick = {
                                 viewModel.systemController.openSystemSettings(Settings.ACTION_WIFI_SETTINGS)
-                            }
+                            })
                         }
                     }
                     item {
-                        SettingsCard("Bluetooth", "Pair Bluetooth keyboard, mouse, and stylus for desktop mode") {
-                            WinButton("Bluetooth Settings", accent = false) {
+                        SettingsCard("Bluetooth", "Pair Bluetooth keyboard, mouse, and stylus") {
+                            Win11FluentButton("Bluetooth settings", accent = false, onClick = {
                                 viewModel.systemController.openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
-                            }
+                            })
                         }
                     }
                     item {
-                        SettingsCard("Keyboard Shortcuts", "Hardware keyboard shortcuts supported directly in Windows 11 Launcher") {
+                        SettingsCard("Keyboard shortcuts", "Hardware keyboard shortcuts supported natively") {
                             Text(
-                                "• Win / Meta: Toggle Start Menu\n• Alt + Tab: Switch open windows\n• Win + D: Show / Restore Desktop\n• Win + E: Open File Explorer\n• Win + I: Open Settings\n• Win + L: Lock Screen\n• Alt + F4: Close active window\n• Win + Left / Right: Snap window 50/50",
+                                "• Win: Toggle Start Menu\n• Alt + Tab: Switch open windows\n• Win + D: Show Desktop\n• Win + E: File Explorer\n• Win + I: Settings\n• Win + L: Lock Screen\n• Alt + F4: Close active window\n• Win + Left / Right: Snap window 50/50",
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
@@ -430,10 +493,10 @@ fun SettingsApp(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(colors.inputBg)
-                                    .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
+                                    .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
                                     .padding(horizontal = 10.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
@@ -453,12 +516,12 @@ fun SettingsApp(
                 SettingsSection.ABOUT -> {
                     item {
                         SettingsCard(
-                            title = "Windows 11 Launcher for Android Tablet",
-                            subtitle = "Package: ${BuildConfig.APPLICATION_ID}\nVersion: ${BuildConfig.VERSION_NAME} (24H2 Fluent Edition)\nOptimized for: Blackview Tab 60 Pro (10.1\" 1280×800 IPS • Unisoc T606 • Android 14/15)"
+                            title = "Windows 11 for Blackview Tab 60 Pro",
+                            subtitle = "Package: ${BuildConfig.APPLICATION_ID}\nVersion: ${BuildConfig.VERSION_NAME} (24H2 Authentic Fluent Edition)\nOptimized for 10.1\" 1280×800 IPS • Unisoc T606 • Android 14/15"
                         ) {
-                            WinButton("Open Android System Settings", accent = false) {
+                            Win11FluentButton("Android System Settings", accent = false, onClick = {
                                 viewModel.systemController.openSystemSettings()
-                            }
+                            })
                         }
                     }
                 }
@@ -477,15 +540,15 @@ private fun WallpaperSwatch(
     val colors = LocalWin11Colors.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .border(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.divider, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.divider, RoundedCornerShape(6.dp))
             .clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .background(Brush.linearGradient(wp.previewColors))
+        Image(
+            painter = painterResource(id = wp.drawableRes),
+            contentDescription = wp.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().height(62.dp)
         )
         Text(
             text = wp.title,
@@ -506,13 +569,13 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(colors.surfaceCard)
-            .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+            .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Text(subtitle, color = colors.textSecondary, fontSize = 11.sp, lineHeight = 16.sp)
         content()
     }
@@ -529,46 +592,22 @@ private fun SettingsToggleCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(colors.surfaceCard)
-            .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+            .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, color = colors.textSecondary, fontSize = 11.sp, lineHeight = 15.sp)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.accentText,
-                checkedTrackColor = colors.accent
-            )
-        )
-    }
-}
-
-@Composable
-private fun WinButton(text: String, accent: Boolean, onClick: () -> Unit) {
-    val colors = LocalWin11Colors.current
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (accent) colors.accent else colors.windowSidebarBg)
-            .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    ) {
-        Text(
-            text = text,
-            color = if (accent) colors.accentText else colors.textPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (checked) "On" else "Off", color = colors.textSecondary, fontSize = 11.sp)
+            Win11ToggleSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        }
     }
 }
 
@@ -577,9 +616,9 @@ private fun WinChoiceChip(label: String, selected: Boolean, onClick: () -> Unit)
     val colors = LocalWin11Colors.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(if (selected) colors.accent else colors.windowSidebarBg)
-            .border(1.dp, if (selected) colors.accent else colors.divider, RoundedCornerShape(6.dp))
+            .border(1.dp, if (selected) colors.accent else colors.divider, RoundedCornerShape(5.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {

@@ -37,7 +37,7 @@ import java.net.NetworkInterface
 
 class AndroidSystemController(private val context: Context) {
 
-    private val iconCache = HashMap<String, ImageBitmap>(128)
+    private val iconCache = HashMap<String, ImageBitmap>(160)
 
     suspend fun loadInstalledApps(): List<InstalledAndroidApp> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -65,6 +65,10 @@ class AndroidSystemController(private val context: Context) {
         result
     }
 
+    /**
+     * Loads the crisp, ORIGINAL uncropped Android app icon at high resolution (144x144px)
+     * directly from PackageManager so YouTube, Chrome, Play Store, etc. look 100% authentic.
+     */
     suspend fun getAppIcon(packageName: String): ImageBitmap? {
         synchronized(iconCache) {
             iconCache[packageName]?.let { return it }
@@ -72,7 +76,7 @@ class AndroidSystemController(private val context: Context) {
         return withContext(Dispatchers.IO) {
             val bitmap = runCatching {
                 val drawable = context.packageManager.getApplicationIcon(packageName)
-                drawableToScaledBitmap(drawable, 96)
+                drawableToCrispBitmap(drawable, 144)
             }.getOrNull()?.asImageBitmap()
             if (bitmap != null) {
                 synchronized(iconCache) {
@@ -83,7 +87,7 @@ class AndroidSystemController(private val context: Context) {
         }
     }
 
-    private fun drawableToScaledBitmap(drawable: Drawable, targetPx: Int): Bitmap {
+    private fun drawableToCrispBitmap(drawable: Drawable, targetPx: Int): Bitmap {
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
             val src = drawable.bitmap
             return if (src.width > targetPx || src.height > targetPx) {
@@ -99,36 +103,50 @@ class AndroidSystemController(private val context: Context) {
         return bmp
     }
 
+    fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
+
+    fun openOverlayPermissionSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun isAndroidFreeformEnabled(): Boolean {
+        return runCatching {
+            Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) == 1
+        }.getOrDefault(false)
+    }
+
     /**
-     * Launches an installed Android app.
-     * When freeformMode is enabled (Android 14/15 + DokeOS_P 4.0 on Blackview Tab 60 Pro),
-     * requests a desktop-sized freeform window via ActivityOptions.setLaunchBounds and
-     * windowing mode 5 (WINDOWING_MODE_FREEFORM), automatically falling back to normal launch.
+     * Launches an installed Android app in Freeform desktop window bounds when enabled,
+     * WITHOUT FLAG_ACTIVITY_LAUNCH_ADJACENT (which breaks freeform on Android 14/15).
      */
     fun launchAndroidApp(packageName: String, freeformMode: Boolean): Boolean {
         val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
 
         if (freeformMode) {
             val startedFreeform = runCatching {
                 val dm = context.resources.displayMetrics
                 val w = dm.widthPixels
                 val h = dm.heightPixels
-                val left = (w * 0.14f).toInt()
+                // Centered desktop window size leaving space for Windows 11 Title Bar & Taskbar
+                val left = (w * 0.11f).toInt()
                 val top = (h * 0.08f).toInt()
-                val right = (w * 0.86f).toInt()
+                val right = (w * 0.89f).toInt()
                 val bottom = (h * 0.86f).toInt()
+
+                launchIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                )
 
                 val opts = ActivityOptions.makeBasic()
                 opts.setLaunchBounds(Rect(left, top, right, bottom))
-                // Try setting WINDOWING_MODE_FREEFORM (5) via hidden API if allowed by ROM (DokeOS / AOSP)
-                runCatching {
-                    val method = ActivityOptions::class.java.getMethod(
-                        "setLaunchWindowingMode",
-                        Int::class.javaPrimitiveType
-                    )
-                    method.invoke(opts, 5)
-                }
                 context.startActivity(launchIntent, opts.toBundle())
                 true
             }.getOrDefault(false)
@@ -277,7 +295,6 @@ class AndroidSystemController(private val context: Context) {
             status == BatteryManager.BATTERY_STATUS_FULL
         val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300) ?: 300
 
-        // Network / Wi-Fi
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val activeNet = cm.activeNetwork
         val caps = cm.getNetworkCapabilities(activeNet)
@@ -287,45 +304,39 @@ class AndroidSystemController(private val context: Context) {
                 @Suppress("DEPRECATION")
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                 @Suppress("DEPRECATION")
-                wm.connectionInfo?.ssid?.replace("\"", "")?.takeUnless { it == "<unknown ssid>" } ?: "Wi-Fi Connected"
-            }.getOrDefault("Wi-Fi Connected")
+                wm.connectionInfo?.ssid?.replace("\"", "")?.takeUnless { it == "<unknown ssid>" } ?: "Wi-Fi"
+            }.getOrDefault("Wi-Fi")
         } else {
             "Not connected"
         }
 
-        // Bluetooth
         val btEnabled = runCatching {
             val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
             bm?.adapter?.isEnabled == true
         }.getOrDefault(false)
 
-        // Volume
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val curVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         val volPct = ((curVol * 100f) / maxVol).toInt().coerceIn(0, 100)
 
-        // Brightness
         val brightRaw = runCatching {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 180)
         }.getOrDefault(180)
         val brightPct = ((brightRaw * 100f) / 255f).toInt().coerceIn(5, 100)
 
-        // RAM
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am.getMemoryInfo(memInfo)
         val totalRamMb = memInfo.totalMem / (1024L * 1024L)
         val usedRamMb = (memInfo.totalMem - memInfo.availMem) / (1024L * 1024L)
 
-        // Storage
         val stat = StatFs(Environment.getDataDirectory().path)
         val totalBytes = stat.blockCountLong * stat.blockSizeLong
         val availBytes = stat.availableBlocksLong * stat.blockSizeLong
         val totalGb = totalBytes / (1024f * 1024f * 1024f)
         val usedGb = (totalBytes - availBytes) / (1024f * 1024f * 1024f)
 
-        // Default launcher check
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val homeResolve = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
         val isDefault = homeResolve?.activityInfo?.packageName == context.packageName

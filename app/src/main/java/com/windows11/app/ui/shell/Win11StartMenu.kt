@@ -33,8 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -56,11 +54,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.windows11.app.R
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.model.InstalledAndroidApp
 import com.windows11.app.theme.LocalWin11Colors
 import com.windows11.app.ui.components.AndroidAppIcon
 import com.windows11.app.ui.components.BuiltInAppIcon
+import com.windows11.app.ui.components.Win11ResourceIcon
 import com.windows11.app.viewmodel.DesktopViewModel
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -79,6 +79,21 @@ fun Win11StartMenu(
     val query = searchQuery.trim().lowercase()
     val isSearching = query.isNotEmpty() || initialFocusSearch
 
+    // Auto-include popular tablet Android apps (YouTube, Chrome, Play Store, Gmail, Camera, Gallery) into Pinned view
+    val pinnedKeys = remember(cfg.pinnedStartIds, viewModel.installedApps) {
+        val popularPkgs = listOf(
+            "com.google.android.youtube",
+            "com.android.chrome",
+            "com.android.vending",
+            "com.google.android.gm",
+            "com.whatsapp",
+            "com.spotify.music"
+        )
+        val installedSet = viewModel.installedApps.map { it.packageName }.toSet()
+        val autoAndroid = popularPkgs.filter { it in installedSet }.map { "android:$it" }
+        (cfg.pinnedStartIds + autoAndroid).distinct().take(18)
+    }
+
     val filteredBuiltIn = remember(query) {
         if (query.isEmpty()) BuiltInAppId.entries
         else BuiltInAppId.entries.filter {
@@ -94,50 +109,45 @@ fun Win11StartMenu(
 
     Surface(
         modifier = modifier
-            .width(560.dp)
+            .width(580.dp)
             .height(540.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = colors.flyoutBg,
         border = BorderStroke(1.dp, colors.flyoutBorder),
         shadowElevation = 24.dp
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Windows 11 Search Box
+            // Top Authentic Windows 11 Search Pill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 14.dp)
+                    .padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 14.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(19.dp))
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(17.dp))
                         .background(colors.searchBarBg)
-                        .border(1.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(19.dp))
+                        .border(1.dp, colors.divider, RoundedCornerShape(17.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_search, contentDescription = "Search", size = 15.dp)
                     Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
                             Text(
                                 text = "Search for apps, settings, and documents",
                                 color = colors.textSecondary,
-                                fontSize = 13.sp
+                                fontSize = 12.sp
                             )
                         }
                         BasicTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = colors.textPrimary, fontSize = 13.sp),
+                            textStyle = TextStyle(color = colors.textPrimary, fontSize = 12.sp),
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -148,30 +158,30 @@ fun Win11StartMenu(
                             contentDescription = "Clear",
                             tint = colors.textSecondary,
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(15.dp)
                                 .clickable { searchQuery = "" }
                         )
                     }
                 }
             }
 
-            // Main Body: Search Results OR All Apps OR Pinned + Recommended
+            // Content Area
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 26.dp)
             ) {
                 when {
                     query.isNotEmpty() -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             if (filteredBuiltIn.isNotEmpty()) {
                                 item {
                                     Text(
-                                        text = "Windows 11 Apps",
+                                        text = "Apps",
                                         color = colors.textSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -182,16 +192,16 @@ fun Win11StartMenu(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(5.dp))
                                             .clickable { viewModel.openBuiltInApp(appId) }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BuiltInAppIcon(appId = appId, size = 26.dp)
                                         Spacer(Modifier.width(12.dp))
                                         Column {
-                                            Text(appId.title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                            Text("Windows 11 • ${appId.category}", color = colors.textSecondary, fontSize = 11.sp)
+                                            Text(appId.title, color = colors.textPrimary, fontSize = 13.sp)
+                                            Text("App", color = colors.textSecondary, fontSize = 10.sp)
                                         }
                                     }
                                 }
@@ -200,28 +210,15 @@ fun Win11StartMenu(
                             if (filteredAndroid.isNotEmpty()) {
                                 item {
                                     Text(
-                                        text = "Installed Android Apps (${filteredAndroid.size})",
+                                        text = "Installed Apps (${filteredAndroid.size})",
                                         color = colors.textSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                                     )
                                 }
                                 items(filteredAndroid, key = { it.packageName }) { app ->
                                     AndroidAppListRow(app = app, viewModel = viewModel)
-                                }
-                            }
-
-                            if (filteredBuiltIn.isEmpty() && filteredAndroid.isEmpty()) {
-                                item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("No results for \"$searchQuery\"", color = colors.textSecondary, fontSize = 13.sp)
-                                    }
                                 }
                             }
                         }
@@ -234,22 +231,17 @@ fun Win11StartMenu(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "All apps (${BuiltInAppId.entries.size + viewModel.installedApps.size})",
-                                    color = colors.textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Text("All", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(colors.surfaceCard)
-                                        .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
+                                        .border(1.dp, colors.divider, RoundedCornerShape(4.dp))
                                         .clickable { showAllApps = false }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                                     Text("Back", color = colors.textPrimary, fontSize = 11.sp)
                                 }
                             }
@@ -258,37 +250,19 @@ fun Win11StartMenu(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                item {
-                                    Text(
-                                        "Windows 11 Built-in",
-                                        color = colors.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(vertical = 4.dp)
-                                    )
-                                }
                                 items(BuiltInAppId.entries) { appId ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(5.dp))
                                             .clickable { viewModel.openBuiltInApp(appId) }
                                             .padding(horizontal = 8.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BuiltInAppIcon(appId = appId, size = 24.dp)
                                         Spacer(Modifier.width(12.dp))
-                                        Text(appId.title, color = colors.textPrimary, fontSize = 13.sp)
+                                        Text(appId.title, color = colors.textPrimary, fontSize = 12.sp)
                                     }
-                                }
-                                item {
-                                    Text(
-                                        "Android Apps (Long-press for options)",
-                                        color = colors.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
-                                    )
                                 }
                                 items(viewModel.installedApps, key = { it.packageName }) { app ->
                                     AndroidAppListRow(app = app, viewModel = viewModel)
@@ -308,38 +282,38 @@ fun Win11StartMenu(
                                 Text("Pinned", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(colors.surfaceCard)
-                                        .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
+                                        .border(1.dp, colors.divider, RoundedCornerShape(4.dp))
                                         .clickable { showAllApps = true }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        .padding(horizontal = 9.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("All apps", color = colors.textPrimary, fontSize = 11.sp)
-                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp))
+                                    Text("All", color = colors.textPrimary, fontSize = 11.sp)
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                                 }
                             }
 
                             Spacer(Modifier.height(10.dp))
 
-                            // Pinned 6-Column Grid
+                            // Authentic 6-column Pinned Grid with original icons
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(6),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .weight(1.35f),
+                                    .weight(1.45f),
                                 contentPadding = PaddingValues(vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                items(cfg.pinnedStartIds) { key ->
+                                items(pinnedKeys) { key ->
                                     StartPinnedTile(appKey = key, viewModel = viewModel)
                                 }
                             }
 
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
 
-                            // Recommended Section (Recently used apps)
+                            // Recommended Section
                             Text("Recommended", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
 
@@ -350,7 +324,7 @@ fun Win11StartMenu(
                             }
 
                             Column(
-                                modifier = Modifier.weight(0.75f),
+                                modifier = Modifier.weight(0.70f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 recentItems.chunked(2).forEach { pair ->
@@ -374,63 +348,58 @@ fun Win11StartMenu(
                 }
             }
 
-            // Bottom Bar (User Profile + Power Menu)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colors.divider)
-            )
+            // Darker Windows 11 Footer Bar
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .background(colors.windowSidebarBg.copy(alpha = 0.55f))
-                    .padding(horizontal = 24.dp),
+                    .background(if (colors.isDark) Color(0xFF17191F) else Color(0xFFE6ECF4))
+                    .padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .clickable { viewModel.openBuiltInApp(BuiltInAppId.SETTINGS) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(colors.accent.copy(alpha = 0.25f))
                             .border(1.dp, colors.accent, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
                     }
-                    Text(cfg.userName, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(cfg.userName, color = colors.textPrimary, fontSize = 12.sp)
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .clickable { viewModel.openBuiltInApp(BuiltInAppId.SETTINGS) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                        Win11ResourceIcon(resId = R.drawable.win11_ic_settings, contentDescription = "Settings", size = 18.dp)
                     }
 
                     Box {
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(5.dp))
                                 .clickable { showPowerMenu = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
                         }
 
                         DropdownMenu(
@@ -439,7 +408,7 @@ fun Win11StartMenu(
                             modifier = Modifier.background(colors.flyoutBg)
                         ) {
                             DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp)) },
+                                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp)) },
                                 text = { Text("Lock", color = colors.textPrimary, fontSize = 12.sp) },
                                 onClick = {
                                     showPowerMenu = false
@@ -460,12 +429,13 @@ fun Win11StartMenu(
                                 onClick = {
                                     showPowerMenu = false
                                     viewModel.windows.clear()
+                                    viewModel.runningAndroidPackages.clear()
                                     viewModel.activeWindowId = null
                                     viewModel.dismissFlyouts()
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Android System Settings", color = colors.textPrimary, fontSize = 12.sp) },
+                                text = { Text("Android Settings", color = colors.textPrimary, fontSize = 12.sp) },
                                 onClick = {
                                     showPowerMenu = false
                                     viewModel.dismissFlyouts()
@@ -501,7 +471,7 @@ private fun StartPinnedTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .combinedClickable(
                     onClick = { viewModel.launchByAppKey(appKey) },
                     onLongClick = { showMenu = true }
@@ -510,11 +480,11 @@ private fun StartPinnedTile(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (builtIn != null) {
-                BuiltInAppIcon(appId = builtIn, size = 30.dp)
+                BuiltInAppIcon(appId = builtIn, size = 32.dp)
             } else if (androidApp != null) {
-                AndroidAppIcon(packageName = androidApp.packageName, viewModel = viewModel, size = 30.dp)
+                AndroidAppIcon(packageName = androidApp.packageName, viewModel = viewModel, size = 32.dp)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = title,
                 color = colors.textPrimary,
@@ -537,6 +507,15 @@ private fun StartPinnedTile(
                     viewModel.pinToTaskbar(appKey)
                 }
             )
+            if (androidApp != null) {
+                DropdownMenuItem(
+                    text = { Text("Send to Desktop", color = colors.textPrimary, fontSize = 12.sp) },
+                    onClick = {
+                        showMenu = false
+                        viewModel.addAndroidAppToDesktop(androidApp)
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Unpin from Start", color = colors.textPrimary, fontSize = 12.sp) },
                 onClick = {
@@ -564,17 +543,17 @@ private fun RecommendedChip(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
             .clickable { viewModel.launchByAppKey(appKey) }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (builtIn != null) BuiltInAppIcon(appId = builtIn, size = 24.dp)
-        else if (androidApp != null) AndroidAppIcon(androidApp.packageName, viewModel, size = 24.dp)
+        if (builtIn != null) BuiltInAppIcon(appId = builtIn, size = 26.dp)
+        else if (androidApp != null) AndroidAppIcon(androidApp.packageName, viewModel, size = 26.dp)
         Spacer(Modifier.width(10.dp))
         Column {
             Text(label, color = colors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Recently used", color = colors.textSecondary, fontSize = 10.sp)
+            Text("Recently opened", color = colors.textSecondary, fontSize = 10.sp)
         }
     }
 }
@@ -592,7 +571,7 @@ fun AndroidAppListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .combinedClickable(
                     onClick = { viewModel.launchAndroidApp(app.packageName) },
                     onLongClick = { menuExpanded = true }
@@ -602,18 +581,13 @@ fun AndroidAppListRow(
         ) {
             AndroidAppIcon(packageName = app.packageName, viewModel = viewModel, size = 26.dp)
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(app.label, color = colors.textPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.packageName, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
             Text(
-                text = "⋮",
-                color = colors.textSecondary,
-                fontSize = 16.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { menuExpanded = true }
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                text = app.label,
+                color = colors.textPrimary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -623,7 +597,7 @@ fun AndroidAppListRow(
             modifier = Modifier.background(colors.flyoutBg)
         ) {
             DropdownMenuItem(
-                text = { Text("Open in Freeform Window", color = colors.textPrimary, fontSize = 12.sp) },
+                text = { Text("Open in Windows 11 Window", color = colors.textPrimary, fontSize = 12.sp) },
                 onClick = {
                     menuExpanded = false
                     viewModel.launchAndroidApp(app.packageName, forceFreeform = true)

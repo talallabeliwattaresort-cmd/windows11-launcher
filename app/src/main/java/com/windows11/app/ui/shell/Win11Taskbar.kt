@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,17 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryFull
-import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ViewCarousel
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -49,11 +38,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.windows11.app.R
 import com.windows11.app.model.ActiveFlyout
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.theme.LocalWin11Colors
 import com.windows11.app.ui.components.AndroidAppIcon
 import com.windows11.app.ui.components.BuiltInAppIcon
+import com.windows11.app.ui.components.Win11BatteryHorizontalGlyph
+import com.windows11.app.ui.components.Win11ResourceIcon
+import com.windows11.app.ui.components.Win11TaskViewGlyph
+import com.windows11.app.ui.components.Win11VolumeGlyph
+import com.windows11.app.ui.components.Win11WifiGlyph
 import com.windows11.app.ui.components.Windows11LogoIcon
 import com.windows11.app.viewmodel.DesktopViewModel
 import kotlinx.coroutines.delay
@@ -72,7 +67,6 @@ fun Win11Taskbar(
     val status = viewModel.systemStatus
     val activeFlyout = viewModel.activeFlyout
 
-    // Live clock ticking every second
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -94,13 +88,14 @@ fun Win11Taskbar(
         SimpleDateFormat("M/d/yyyy", Locale.getDefault()).format(Date(nowMillis))
     }
 
-    // Merge pinned taskbar apps + currently running built-in apps not pinned
+    // Combine Pinned apps + Running Built-in Windows + Running Android Apps (like YouTube!)
     val runningBuiltIns = viewModel.windows
         .filter { it.desktopIndex == viewModel.currentDesktopIndex }
         .map { "builtin:${it.appId.name}" }
         .distinct()
-    val taskbarKeys = remember(cfg.pinnedTaskbarIds, runningBuiltIns) {
-        (cfg.pinnedTaskbarIds + runningBuiltIns).distinct()
+    val runningAndroid = viewModel.runningAndroidPackages.map { "android:$it" }
+    val taskbarKeys = remember(cfg.pinnedTaskbarIds, runningBuiltIns, runningAndroid.toList()) {
+        (cfg.pinnedTaskbarIds + runningBuiltIns + runningAndroid).distinct()
     }
 
     Column(
@@ -109,7 +104,7 @@ fun Win11Taskbar(
             .height(48.dp)
             .background(colors.taskbarBg)
     ) {
-        // Subtle 1dp top Fluent highlight border
+        // Hairline Fluent top divider
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -123,36 +118,31 @@ fun Win11Taskbar(
                 .weight(1f)
                 .padding(horizontal = 6.dp)
         ) {
-            // Left: Widgets Chip (when taskbar centered)
+            // Left: Genuine Windows 11 Weather / Widgets Entry
             if (cfg.taskbarCentered) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(
                             if (activeFlyout == ActiveFlyout.WIDGETS) colors.surfaceHover else Color.Transparent
                         )
                         .clickable { viewModel.toggleFlyout(ActiveFlyout.WIDGETS) }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WbSunny,
-                        contentDescription = "Widgets",
-                        tint = Color(0xFFFFC83D),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_weather, contentDescription = "Widgets", size = 22.dp)
                     Column {
                         Text(
                             text = "29°C",
                             color = colors.textPrimary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 12.sp
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 13.sp
                         )
                         Text(
-                            text = "Widgets",
+                            text = "Mostly sunny",
                             color = colors.textSecondary,
                             fontSize = 10.sp,
                             lineHeight = 11.sp
@@ -161,44 +151,40 @@ fun Win11Taskbar(
                 }
             }
 
-            // Center (or Left): Start, Search, Task View, Pinned & Running Apps
+            // Center (or Left): Start, Search Pill, Task View, Pinned + Running Apps
             Row(
                 modifier = Modifier
                     .align(if (cfg.taskbarCentered) Alignment.Center else Alignment.CenterStart)
-                    .padding(end = if (cfg.taskbarCentered) 0.dp else 180.dp)
+                    .padding(end = if (cfg.taskbarCentered) 0.dp else 170.dp)
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                // Start Button
-                TaskbarActionTile(
+                // Start Button (Genuine Windows 11 icon)
+                TaskbarTile(
                     selected = activeFlyout == ActiveFlyout.START_MENU,
                     onClick = { viewModel.toggleFlyout(ActiveFlyout.START_MENU) }
                 ) {
-                    Windows11LogoIcon(size = 22.dp)
+                    Windows11LogoIcon(size = 23.dp)
                 }
 
-                // Search Pill (authentic Windows 11 rounded search pill on tablets/desktops)
+                // Authentic Windows 11 24H2 Search Pill
                 Row(
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(17.dp))
+                        .height(32.dp)
+                        .width(124.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             if (activeFlyout == ActiveFlyout.SEARCH) colors.surfacePressed
-                            else colors.searchBarBg.copy(alpha = 0.72f)
+                            else if (colors.isDark) Color(0x28FFFFFF) else Color(0xD8FFFFFF)
                         )
-                        .border(1.dp, colors.taskbarBorder, RoundedCornerShape(17.dp))
+                        .border(1.dp, colors.taskbarBorder, RoundedCornerShape(16.dp))
                         .clickable { viewModel.toggleFlyout(ActiveFlyout.SEARCH) }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_search, contentDescription = "Search", size = 15.dp)
                     Text(
                         text = "Search",
                         color = colors.textSecondary,
@@ -206,34 +192,24 @@ fun Win11Taskbar(
                     )
                 }
 
-                // Task View (Virtual Desktops + Open Windows)
-                TaskbarActionTile(
+                // Authentic Windows 11 Task View (two overlapping panes)
+                TaskbarTile(
                     selected = activeFlyout == ActiveFlyout.TASK_VIEW,
                     onClick = { viewModel.toggleFlyout(ActiveFlyout.TASK_VIEW) }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ViewCarousel,
-                        contentDescription = "Task View",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Win11TaskViewGlyph(isDark = colors.isDark)
                 }
 
                 if (!cfg.taskbarCentered) {
-                    TaskbarActionTile(
+                    TaskbarTile(
                         selected = activeFlyout == ActiveFlyout.WIDGETS,
                         onClick = { viewModel.toggleFlyout(ActiveFlyout.WIDGETS) }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WbSunny,
-                            contentDescription = "Widgets",
-                            tint = Color(0xFFFFC83D),
-                            modifier = Modifier.size(19.dp)
-                        )
+                        Win11ResourceIcon(resId = R.drawable.win11_ic_widget, contentDescription = "Widgets", size = 21.dp)
                     }
                 }
 
-                // Pinned & Running App Icons
+                // Pinned & Running Icons (Built-in Win11 + Running Android Apps!)
                 taskbarKeys.forEach { key ->
                     val builtIn = if (key.startsWith("builtin:")) {
                         BuiltInAppId.fromName(key.removePrefix("builtin:"))
@@ -243,7 +219,8 @@ fun Win11Taskbar(
                     val matchingWindows = if (builtIn != null) {
                         viewModel.windows.filter { it.appId == builtIn && it.desktopIndex == viewModel.currentDesktopIndex }
                     } else emptyList()
-                    val isOpen = matchingWindows.isNotEmpty()
+                    val isAndroidRunning = androidPkg != null && androidPkg in viewModel.runningAndroidPackages
+                    val isOpen = matchingWindows.isNotEmpty() || isAndroidRunning
                     val isActive = matchingWindows.any { it.id == viewModel.activeWindowId && !it.isMinimized }
 
                     var menuExpanded by remember { mutableStateOf(false) }
@@ -252,13 +229,8 @@ fun Win11Taskbar(
                         Box(
                             modifier = Modifier
                                 .size(width = 40.dp, height = 38.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    when {
-                                        isActive -> colors.surfaceHover
-                                        else -> Color.Transparent
-                                    }
-                                )
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isActive) colors.surfaceHover else Color.Transparent)
                                 .combinedClickable(
                                     onClick = {
                                         if (builtIn != null) viewModel.onTaskbarBuiltInClick(builtIn)
@@ -269,12 +241,16 @@ fun Win11Taskbar(
                             contentAlignment = Alignment.Center
                         ) {
                             if (builtIn != null) {
-                                BuiltInAppIcon(appId = builtIn, size = 24.dp)
+                                BuiltInAppIcon(
+                                    appId = builtIn,
+                                    size = 24.dp,
+                                    recycleBinHasItems = viewModel.recycleBin.isNotEmpty()
+                                )
                             } else if (androidPkg != null) {
                                 AndroidAppIcon(packageName = androidPkg, viewModel = viewModel, size = 24.dp)
                             }
 
-                            // Authentic Windows 11 bottom pill indicator
+                            // Authentic Windows 11 active / minimized pill
                             if (isOpen) {
                                 Box(
                                     modifier = Modifier
@@ -322,6 +298,7 @@ fun Win11Taskbar(
                                     onClick = {
                                         menuExpanded = false
                                         matchingWindows.forEach { viewModel.closeWindow(it.id) }
+                                        if (androidPkg != null) viewModel.closeRunningAndroidApp(androidPkg)
                                     }
                                 )
                             }
@@ -330,13 +307,12 @@ fun Win11Taskbar(
                 }
             }
 
-            // Right: System Tray (Hidden chevron, Quick Settings cluster, Clock/Date, Show Desktop sliver)
+            // Right: Authentic Windows 11 System Tray (Chevron, Wi-Fi + Volume + Horizontal Battery, Clock/Date, Show Desktop)
             Row(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Hidden icons chevron (opens Task Manager quick access)
                 Box(
                     modifier = Modifier
                         .size(width = 24.dp, height = 36.dp)
@@ -346,62 +322,39 @@ fun Win11Taskbar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "System tray",
+                        contentDescription = "Show hidden icons",
                         tint = colors.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
 
-                // Quick Settings Cluster (Wi-Fi + Volume + Battery)
+                // Quick Settings Cluster (Sleek thin Fluent Wi-Fi, Volume, Horizontal Battery — no % clutter!)
                 Row(
                     modifier = Modifier
                         .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(
                             if (activeFlyout == ActiveFlyout.QUICK_SETTINGS) colors.surfaceHover else Color.Transparent
                         )
                         .clickable { viewModel.toggleFlyout(ActiveFlyout.QUICK_SETTINGS) }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (status.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                        contentDescription = "Wi-Fi",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(15.dp)
+                    Win11WifiGlyph(connected = status.wifiConnected, tint = colors.textPrimary)
+                    Win11VolumeGlyph(volumePercent = status.volumePercent, tint = colors.textPrimary)
+                    Win11BatteryHorizontalGlyph(
+                        percent = status.batteryPercent,
+                        isCharging = status.isCharging,
+                        tint = colors.textPrimary
                     )
-                    Icon(
-                        imageVector = if (status.volumePercent == 0) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                        contentDescription = "Sound",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = when {
-                                status.isCharging -> Icons.Rounded.BatteryChargingFull
-                                status.batteryPercent > 80 -> Icons.Rounded.BatteryFull
-                                else -> Icons.Rounded.BatteryStd
-                            },
-                            contentDescription = "Battery",
-                            tint = if (status.batteryPercent <= 15 && !status.isCharging) Color(0xFFFF6B6B) else colors.textPrimary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "${status.batteryPercent}%",
-                            color = colors.textPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
                 }
 
-                // Clock & Date -> Notification Center & Calendar
+                // Right-aligned Windows 11 Time & Date
                 Column(
                     modifier = Modifier
                         .height(38.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(
                             if (activeFlyout == ActiveFlyout.NOTIFICATIONS) colors.surfaceHover else Color.Transparent
                         )
@@ -414,14 +367,15 @@ fun Win11Taskbar(
                         text = timeText,
                         color = colors.textPrimary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         lineHeight = 13.sp
                     )
                     Text(
                         text = dateText,
-                        color = colors.textSecondary,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp
+                        color = colors.textPrimary.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 13.sp
                     )
                 }
 
@@ -432,7 +386,7 @@ fun Win11Taskbar(
                         .width(6.dp)
                         .fillMaxHeight()
                         .clickable { viewModel.toggleShowDesktop() }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -448,7 +402,7 @@ fun Win11Taskbar(
 }
 
 @Composable
-private fun TaskbarActionTile(
+private fun TaskbarTile(
     selected: Boolean,
     onClick: () -> Unit,
     content: @Composable () -> Unit
@@ -457,7 +411,7 @@ private fun TaskbarActionTile(
     Box(
         modifier = Modifier
             .size(width = 40.dp, height = 38.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(if (selected) colors.surfaceHover else Color.Transparent)
             .clickable { onClick() },
         contentAlignment = Alignment.Center

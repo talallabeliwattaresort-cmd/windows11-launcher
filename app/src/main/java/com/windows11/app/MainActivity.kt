@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -19,6 +20,7 @@ import com.windows11.app.model.ActiveFlyout
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.model.OrientationMode
 import com.windows11.app.model.SnapRegion
+import com.windows11.app.service.Win11OverlayService
 import com.windows11.app.theme.Windows11Theme
 import com.windows11.app.ui.Win11DesktopScreen
 import com.windows11.app.viewmodel.DesktopViewModel
@@ -33,12 +35,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val overlayActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Win11OverlayService.BROADCAST_APP_CLOSED -> {
+                    val pkg = intent.getStringExtra(Win11OverlayService.EXTRA_PACKAGE)
+                    if (!pkg.isNullOrBlank()) viewModel.closeRunningAndroidApp(pkg)
+                }
+                Win11OverlayService.BROADCAST_OPEN_START -> {
+                    viewModel.activeFlyout = ActiveFlyout.START_MENU
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableImmersiveDesktopMode()
 
-        // Keep Android launcher responsive to Back press without exiting home desktop
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
@@ -49,7 +64,6 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        // Watch Android app install / uninstall events to keep Start Menu synced
         val pkgFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -58,10 +72,22 @@ class MainActivity : ComponentActivity() {
         }
         registerReceiver(packageChangeReceiver, pkgFilter)
 
+        val overlayFilter = IntentFilter().apply {
+            addAction(Win11OverlayService.BROADCAST_APP_CLOSED)
+            addAction(Win11OverlayService.BROADCAST_OPEN_START)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(overlayActionReceiver, overlayFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(overlayActionReceiver, overlayFilter)
+        }
+
+        handleStartExtra(intent)
+
         setContent {
             val cfg = viewModel.config
 
-            // Sync tablet screen orientation preference
             LaunchedEffect(cfg.orientationMode) {
                 requestedOrientation = when (cfg.orientationMode) {
                     OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -80,9 +106,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleStartExtra(intent)
+    }
+
+    private fun handleStartExtra(intent: Intent?) {
+        if (intent?.getBooleanExtra("open_start", false) == true) {
+            viewModel.activeFlyout = ActiveFlyout.START_MENU
+            intent.removeExtra("open_start")
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         enableImmersiveDesktopMode()
+        Win11OverlayService.hideOverlay(this)
         viewModel.refreshSystemStatus()
     }
 
@@ -93,6 +132,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(packageChangeReceiver) }
+        runCatching { unregisterReceiver(overlayActionReceiver) }
         super.onDestroy()
     }
 
@@ -104,84 +144,78 @@ class MainActivity : ComponentActivity() {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
-    // Authentic Windows 11 Hardware Keyboard Shortcuts (Bluetooth/USB Keyboard on Tab 60 Pro)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val ev = event ?: return super.onKeyDown(keyCode, event)
         val meta = ev.isMetaPressed
         val alt = ev.isAltPressed
 
-        // Unlock on any key when locked
         if (viewModel.isLocked && keyCode == KeyEvent.KEYCODE_ENTER) {
             viewModel.isLocked = false
             return true
         }
 
-        // Escape dismisses Start / Flyouts / Alt+Tab
         if (keyCode == KeyEvent.KEYCODE_ESCAPE && viewModel.activeFlyout != ActiveFlyout.NONE) {
             viewModel.dismissFlyouts()
             return true
         }
 
-        // Alt + Tab -> Window Switcher
         if (alt && keyCode == KeyEvent.KEYCODE_TAB) {
             viewModel.cycleAltTab()
             return true
         }
 
-        // Alt + F4 -> Close active window
         if (alt && keyCode == KeyEvent.KEYCODE_F4) {
             viewModel.closeActiveWindow()
             return true
         }
 
-        // Windows / Meta Key shortcuts
         if (meta) {
+            val ctrl = ev.isCtrlPressed
             when (keyCode) {
                 KeyEvent.KEYCODE_D -> {
-                    viewModel.toggleShowDesktop()
+                    if (ctrl) viewModel.addVirtualDesktop() else viewModel.toggleShowDesktop()
                     return true
                 }
-                KeyEvent.KEYCODE_E -> {
-                    viewModel.openBuiltInApp(BuiltInAppId.FILE_EXPLORER)
+                KeyEvent.KEYCODE_E -> { viewModel.openBuiltInApp(BuiltInAppId.FILE_EXPLORER); return true }
+                KeyEvent.KEYCODE_I -> { viewModel.openBuiltInApp(BuiltInAppId.SETTINGS); return true }
+                KeyEvent.KEYCODE_L -> { viewModel.dismissFlyouts(); viewModel.isLocked = true; return true }
+                KeyEvent.KEYCODE_Z -> {
+                    viewModel.activeWindowId?.let {
+                        viewModel.snapLayoutsOpenForWindowId =
+                            if (viewModel.snapLayoutsOpenForWindowId == it) null else it
+                    }
                     return true
                 }
-                KeyEvent.KEYCODE_I -> {
-                    viewModel.openBuiltInApp(BuiltInAppId.SETTINGS)
-                    return true
-                }
-                KeyEvent.KEYCODE_L -> {
-                    viewModel.dismissFlyouts()
-                    viewModel.isLocked = true
-                    return true
-                }
-                KeyEvent.KEYCODE_TAB -> {
-                    viewModel.toggleFlyout(ActiveFlyout.TASK_VIEW)
-                    return true
-                }
-                KeyEvent.KEYCODE_A -> {
-                    viewModel.toggleFlyout(ActiveFlyout.QUICK_SETTINGS)
-                    return true
-                }
-                KeyEvent.KEYCODE_W -> {
-                    viewModel.toggleFlyout(ActiveFlyout.WIDGETS)
-                    return true
-                }
+                KeyEvent.KEYCODE_TAB -> { viewModel.toggleFlyout(ActiveFlyout.TASK_VIEW); return true }
+                KeyEvent.KEYCODE_A -> { viewModel.toggleFlyout(ActiveFlyout.QUICK_SETTINGS); return true }
+                KeyEvent.KEYCODE_W -> { viewModel.toggleFlyout(ActiveFlyout.WIDGETS); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    viewModel.activeWindowId?.let { viewModel.snapWindow(it, SnapRegion.LEFT_HALF) }
+                    if (ctrl) {
+                        viewModel.currentDesktopIndex = (viewModel.currentDesktopIndex - 1).coerceAtLeast(0)
+                    } else {
+                        viewModel.snapActiveWithArrow("LEFT")
+                    }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    viewModel.activeWindowId?.let { viewModel.snapWindow(it, SnapRegion.RIGHT_HALF) }
+                    if (ctrl) {
+                        viewModel.currentDesktopIndex = (viewModel.currentDesktopIndex + 1).coerceAtMost(viewModel.desktopCount - 1)
+                    } else {
+                        viewModel.snapActiveWithArrow("RIGHT")
+                    }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    viewModel.activeWindowId?.let { viewModel.snapWindow(it, SnapRegion.MAXIMIZED) }
+                    viewModel.snapActiveWithArrow("UP")
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    viewModel.snapActiveWithArrow("DOWN")
                     return true
                 }
             }
         }
 
-        // Single Meta / Windows key toggles Start Menu
         if (keyCode == KeyEvent.KEYCODE_META_LEFT || keyCode == KeyEvent.KEYCODE_META_RIGHT) {
             viewModel.toggleFlyout(ActiveFlyout.START_MENU)
             return true

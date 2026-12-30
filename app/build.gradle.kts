@@ -12,8 +12,8 @@ android {
         applicationId = "com.windows11.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "11.0.26100"
+        versionCode = 3
+        versionName = "11.0.26100.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

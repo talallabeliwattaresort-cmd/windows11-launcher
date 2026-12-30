@@ -47,6 +47,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         private set
 
     val windows = mutableStateListOf<WinWindow>()
+    val runningAndroidPackages = mutableStateListOf<String>()
     val desktopItems = mutableStateListOf<DesktopItem>()
     val recycleBin = mutableStateListOf<RecycleBinEntry>()
     val notifications = mutableStateListOf<WinNotification>()
@@ -60,6 +61,17 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     var toastMessage by mutableStateOf<String?>(null)
     var activeWindowId by mutableStateOf<String?>(null)
     var altTabIndex by mutableIntStateOf(0)
+    var overlaySetupPromptPackage by mutableStateOf<String?>(null)
+    private var hasDismissedOverlayPrompt = false
+
+    // Windows 11 Multitasking: Snap Assist, Top Snap Bar, Snap Layouts (Win+Z), Snap Groups, Title Bar Shake
+    var snapAssistTargetRegion by mutableStateOf<SnapRegion?>(null)
+    var snapAssistSourceWindowId by mutableStateOf<String?>(null)
+    var draggingWindowId by mutableStateOf<String?>(null)
+    var showTopSnapBar by mutableStateOf(false)
+    var snapLayoutsOpenForWindowId by mutableStateOf<String?>(null)
+    val snapGroups = mutableStateListOf<com.windows11.app.model.SnapGroup>()
+    private var shakeRestorableIds: Set<String> = emptySet()
 
     // Viewport dimensions (updated from Desktop Root BoxWithConstraints)
     var workspaceWidthDp by mutableStateOf(1024f)
@@ -203,14 +215,53 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         activeWindowId = id
     }
 
-    fun launchAndroidApp(packageName: String, forceFreeform: Boolean? = null) {
+    fun launchAndroidApp(
+        packageName: String,
+        forceFreeform: Boolean? = null,
+        skipOverlayPrompt: Boolean = false
+    ) {
         dismissFlyouts()
-        recordRecent("android:$packageName")
-        val useFreeform = forceFreeform ?: config.launchAndroidInFreeform
-        val ok = systemController.launchAndroidApp(packageName, useFreeform)
-        if (!ok) {
-            showToast("Unable to launch app: $packageName")
+        // If Display-over-other-apps isn't granted yet, prompt once so YouTube & all Android apps get the Windows 11 Minimize/Maximize/Close title bar
+        if (!skipOverlayPrompt && !hasDismissedOverlayPrompt && !systemController.canDrawOverlays()) {
+            overlaySetupPromptPackage = packageName
+            return
         }
+
+        recordRecent("android:$packageName")
+        if (packageName !in runningAndroidPackages) {
+            runningAndroidPackages.add(packageName)
+        }
+        val useFreeform = forceFreeform ?: config.launchAndroidInFreeform
+        val label = installedApps.firstOrNull { it.packageName == packageName }?.label ?: packageName
+        val ok = systemController.launchAndroidApp(packageName, useFreeform)
+        if (ok) {
+            if (systemController.canDrawOverlays()) {
+                com.windows11.app.service.Win11OverlayService.showForApp(
+                    context = getApplication(),
+                    packageName = packageName,
+                    label = label,
+                    isDark = config.darkTheme,
+                    isWindowed = useFreeform,
+                    runningPackages = ArrayList(runningAndroidPackages)
+                )
+            }
+        } else {
+            runningAndroidPackages.remove(packageName)
+            showToast("Unable to launch app: $label")
+        }
+    }
+
+    fun dismissOverlayPromptAndLaunch() {
+        val pkg = overlaySetupPromptPackage
+        overlaySetupPromptPackage = null
+        hasDismissedOverlayPrompt = true
+        if (pkg != null) {
+            launchAndroidApp(pkg, skipOverlayPrompt = true)
+        }
+    }
+
+    fun closeRunningAndroidApp(packageName: String) {
+        runningAndroidPackages.remove(packageName)
     }
 
     fun launchByAppKey(key: String) {
@@ -311,7 +362,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         activeWindowId = windowId
     }
 
-    fun snapWindow(windowId: String, region: SnapRegion) {
+    fun snapWindow(windowId: String, region: SnapRegion, triggerSnapAssist: Boolean = true) {
         val idx = windows.indexOfFirst { it.id == windowId }
         if (idx == -1) return
         val w = windows[idx]
@@ -324,6 +375,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         val fullH = workspaceHeightDp.coerceAtLeast(260f)
         val halfW = fullW / 2f
         val halfH = fullH / 2f
+        val thirdW = fullW / 3f
 
         val updated = when (region) {
             SnapRegion.NONE -> w.copy(
@@ -366,6 +418,26 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 xDp = fullW * 0.65f, yDp = 0f, widthDp = fullW * 0.35f, heightDp = fullH,
                 isMaximized = false, snapRegion = region
             )
+            SnapRegion.COL_LEFT -> w.copy(
+                xDp = 0f, yDp = 0f, widthDp = thirdW, heightDp = fullH,
+                isMaximized = false, snapRegion = region
+            )
+            SnapRegion.COL_CENTER -> w.copy(
+                xDp = thirdW, yDp = 0f, widthDp = thirdW, heightDp = fullH,
+                isMaximized = false, snapRegion = region
+            )
+            SnapRegion.COL_RIGHT -> w.copy(
+                xDp = thirdW * 2f, yDp = 0f, widthDp = thirdW, heightDp = fullH,
+                isMaximized = false, snapRegion = region
+            )
+            SnapRegion.RIGHT_TOP_THIRD -> w.copy(
+                xDp = halfW, yDp = 0f, widthDp = halfW, heightDp = halfH,
+                isMaximized = false, snapRegion = region
+            )
+            SnapRegion.RIGHT_BOTTOM_THIRD -> w.copy(
+                xDp = halfW, yDp = halfH, widthDp = halfW, heightDp = halfH,
+                isMaximized = false, snapRegion = region
+            )
         }
 
         windows[idx] = updated.copy(
@@ -377,6 +449,140 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             zIndex = ++nextZIndex
         )
         activeWindowId = windowId
+        snapLayoutsOpenForWindowId = null
+        showTopSnapBar = false
+
+        // Trigger Windows 11 Snap Assist for companion zone if other windows are open
+        if (triggerSnapAssist && config.snapAssistEnabled) {
+            val companion = companionSnapRegionFor(region)
+            val otherWindows = windows.filter {
+                it.id != windowId && it.desktopIndex == currentDesktopIndex
+            }
+            if (companion != null && otherWindows.isNotEmpty()) {
+                snapAssistTargetRegion = companion
+                snapAssistSourceWindowId = windowId
+            } else {
+                snapAssistTargetRegion = null
+                snapAssistSourceWindowId = null
+            }
+        } else {
+            // If completing a Snap Assist pair, record a Snap Group!
+            val srcId = snapAssistSourceWindowId
+            if (srcId != null && srcId != windowId) {
+                recordSnapGroup(listOf(srcId, windowId))
+            }
+            snapAssistTargetRegion = null
+            snapAssistSourceWindowId = null
+        }
+    }
+
+    private fun companionSnapRegionFor(region: SnapRegion): SnapRegion? = when (region) {
+        SnapRegion.LEFT_HALF -> SnapRegion.RIGHT_HALF
+        SnapRegion.RIGHT_HALF -> SnapRegion.LEFT_HALF
+        SnapRegion.LEFT_TWO_THIRDS -> SnapRegion.RIGHT_ONE_THIRD
+        SnapRegion.RIGHT_ONE_THIRD -> SnapRegion.LEFT_TWO_THIRDS
+        SnapRegion.TOP_LEFT -> SnapRegion.TOP_RIGHT
+        SnapRegion.TOP_RIGHT -> SnapRegion.TOP_LEFT
+        SnapRegion.BOTTOM_LEFT -> SnapRegion.BOTTOM_RIGHT
+        SnapRegion.BOTTOM_RIGHT -> SnapRegion.BOTTOM_LEFT
+        SnapRegion.COL_LEFT -> SnapRegion.COL_CENTER
+        SnapRegion.COL_CENTER -> SnapRegion.COL_RIGHT
+        SnapRegion.COL_RIGHT -> SnapRegion.COL_LEFT
+        SnapRegion.RIGHT_TOP_THIRD -> SnapRegion.RIGHT_BOTTOM_THIRD
+        SnapRegion.RIGHT_BOTTOM_THIRD -> SnapRegion.RIGHT_TOP_THIRD
+        else -> null
+    }
+
+    fun dismissSnapAssist() {
+        snapAssistTargetRegion = null
+        snapAssistSourceWindowId = null
+    }
+
+    fun applySnapAssistChoice(targetWindowId: String) {
+        val targetRegion = snapAssistTargetRegion ?: return
+        snapWindow(targetWindowId, targetRegion, triggerSnapAssist = false)
+    }
+
+    private fun recordSnapGroup(ids: List<String>) {
+        val clean = ids.distinct().filter { id -> windows.any { it.id == id } }
+        if (clean.size < 2) return
+        snapGroups.removeAll { grp -> grp.windowIds.any { it in clean } }
+        snapGroups.add(0, com.windows11.app.model.SnapGroup(UUID.randomUUID().toString(), clean, currentDesktopIndex))
+    }
+
+    fun restoreSnapGroup(group: com.windows11.app.model.SnapGroup) {
+        currentDesktopIndex = group.desktopIndex.coerceIn(0, desktopCount - 1)
+        group.windowIds.forEach { id ->
+            val idx = windows.indexOfFirst { it.id == id }
+            if (idx != -1) {
+                windows[idx] = windows[idx].copy(isMinimized = false, zIndex = ++nextZIndex)
+                activeWindowId = id
+            }
+        }
+        dismissFlyouts()
+    }
+
+    /**
+     * Authentic Windows 11 Title Bar Window Shake (Aero Shake):
+     * Shaking a window's title bar minimizes all other windows on this desktop;
+     * shaking again restores them.
+     */
+    fun onTitleBarShake(windowId: String) {
+        if (!config.titleBarShakeEnabled) return
+        val othersVisible = windows.filter {
+            it.id != windowId && it.desktopIndex == currentDesktopIndex && !it.isMinimized
+        }
+        if (othersVisible.isNotEmpty()) {
+            shakeRestorableIds = othersVisible.map { it.id }.toSet()
+            othersVisible.forEach { minimizeWindow(it.id) }
+            showToast("Minimized other windows (Title Bar Shake)")
+        } else if (shakeRestorableIds.isNotEmpty()) {
+            shakeRestorableIds.forEach { id ->
+                val idx = windows.indexOfFirst { it.id == id }
+                if (idx != -1) windows[idx] = windows[idx].copy(isMinimized = false)
+            }
+            focusWindow(windowId)
+            shakeRestorableIds = emptySet()
+            showToast("Restored windows")
+        }
+    }
+
+    /**
+     * Authentic Windows 11 Win + Arrow progressive snapping:
+     * Win+Left -> Left Half, Win+Left then Win+Up -> Top-Left Quadrant, etc.
+     */
+    fun snapActiveWithArrow(direction: String) {
+        val id = activeWindowId ?: return
+        val w = windows.firstOrNull { it.id == id } ?: return
+        when (direction) {
+            "LEFT" -> when (w.snapRegion) {
+                SnapRegion.RIGHT_HALF -> snapWindow(id, SnapRegion.NONE, triggerSnapAssist = false)
+                SnapRegion.TOP_RIGHT -> snapWindow(id, SnapRegion.TOP_LEFT)
+                SnapRegion.BOTTOM_RIGHT -> snapWindow(id, SnapRegion.BOTTOM_LEFT)
+                else -> snapWindow(id, SnapRegion.LEFT_HALF)
+            }
+            "RIGHT" -> when (w.snapRegion) {
+                SnapRegion.LEFT_HALF -> snapWindow(id, SnapRegion.NONE, triggerSnapAssist = false)
+                SnapRegion.TOP_LEFT -> snapWindow(id, SnapRegion.TOP_RIGHT)
+                SnapRegion.BOTTOM_LEFT -> snapWindow(id, SnapRegion.BOTTOM_RIGHT)
+                else -> snapWindow(id, SnapRegion.RIGHT_HALF)
+            }
+            "UP" -> when (w.snapRegion) {
+                SnapRegion.LEFT_HALF -> snapWindow(id, SnapRegion.TOP_LEFT)
+                SnapRegion.RIGHT_HALF -> snapWindow(id, SnapRegion.TOP_RIGHT)
+                SnapRegion.BOTTOM_LEFT -> snapWindow(id, SnapRegion.LEFT_HALF)
+                SnapRegion.BOTTOM_RIGHT -> snapWindow(id, SnapRegion.RIGHT_HALF)
+                else -> snapWindow(id, SnapRegion.MAXIMIZED, triggerSnapAssist = false)
+            }
+            "DOWN" -> when (w.snapRegion) {
+                SnapRegion.MAXIMIZED -> snapWindow(id, SnapRegion.NONE, triggerSnapAssist = false)
+                SnapRegion.TOP_LEFT -> snapWindow(id, SnapRegion.LEFT_HALF)
+                SnapRegion.TOP_RIGHT -> snapWindow(id, SnapRegion.RIGHT_HALF)
+                SnapRegion.LEFT_HALF -> snapWindow(id, SnapRegion.BOTTOM_LEFT)
+                SnapRegion.RIGHT_HALF -> snapWindow(id, SnapRegion.BOTTOM_RIGHT)
+                else -> minimizeWindow(id)
+            }
+        }
     }
 
     fun moveWindow(windowId: String, deltaXDp: Float, deltaYDp: Float) {

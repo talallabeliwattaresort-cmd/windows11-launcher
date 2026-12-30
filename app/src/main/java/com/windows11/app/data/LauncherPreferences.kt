@@ -36,6 +36,10 @@ class LauncherPreferences(context: Context) {
             use24HourClock = prefs.getBoolean("use_24h_clock", defaultCfg.use24HourClock),
             showSeconds = prefs.getBoolean("show_seconds", defaultCfg.showSeconds),
             launchAndroidInFreeform = prefs.getBoolean("freeform_launch", defaultCfg.launchAndroidInFreeform),
+            snapWindowsEnabled = prefs.getBoolean("snap_windows", defaultCfg.snapWindowsEnabled),
+            snapBarOnTopDrag = prefs.getBoolean("snap_bar_top", defaultCfg.snapBarOnTopDrag),
+            snapAssistEnabled = prefs.getBoolean("snap_assist", defaultCfg.snapAssistEnabled),
+            titleBarShakeEnabled = prefs.getBoolean("title_bar_shake", defaultCfg.titleBarShakeEnabled),
             orientationMode = OrientationMode.entries.firstOrNull { it.name == orientationName }
                 ?: defaultCfg.orientationMode,
             userName = prefs.getString("user_name", defaultCfg.userName) ?: defaultCfg.userName,
@@ -62,6 +66,10 @@ class LauncherPreferences(context: Context) {
             .putBoolean("use_24h_clock", config.use24HourClock)
             .putBoolean("show_seconds", config.showSeconds)
             .putBoolean("freeform_launch", config.launchAndroidInFreeform)
+            .putBoolean("snap_windows", config.snapWindowsEnabled)
+            .putBoolean("snap_bar_top", config.snapBarOnTopDrag)
+            .putBoolean("snap_assist", config.snapAssistEnabled)
+            .putBoolean("title_bar_shake", config.titleBarShakeEnabled)
             .putString("orientation_mode", config.orientationMode.name)
             .putString("user_name", config.userName)
             .putBoolean("night_light", config.nightLightEnabled)

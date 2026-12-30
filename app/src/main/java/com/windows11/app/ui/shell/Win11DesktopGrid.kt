@@ -11,19 +11,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.windows11.app.R
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.model.DesktopIconSize
 import com.windows11.app.model.DesktopItem
@@ -48,6 +44,7 @@ import com.windows11.app.model.DesktopItemType
 import com.windows11.app.theme.LocalWin11Colors
 import com.windows11.app.ui.components.AndroidAppIcon
 import com.windows11.app.ui.components.BuiltInAppIcon
+import com.windows11.app.ui.components.Win11ResourceIcon
 import com.windows11.app.viewmodel.DesktopViewModel
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -57,7 +54,6 @@ fun Win11DesktopIconGrid(
     onRequestDesktopMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalWin11Colors.current
     val iconSize = viewModel.config.iconSize
 
     Box(
@@ -77,7 +73,6 @@ fun Win11DesktopIconGrid(
             )
             .padding(12.dp)
     ) {
-        // Authentic Windows vertical-first desktop icon columns (top-to-bottom, then left-to-right!)
         LazyHorizontalGrid(
             rows = GridCells.Adaptive(minSize = (iconSize.tileDp + 10).dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -111,19 +106,17 @@ private fun DesktopIconTile(
         Column(
             modifier = Modifier
                 .width((iconSize.tileDp + 6).dp)
-                .height((iconSize.tileDp + 6).dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (isSelected) Color(0x4D60CDFF) else Color.Transparent)
+                .height((iconSize.tileDp + 8).dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (isSelected) Color(0x3DFFFFFF) else Color.Transparent)
                 .border(
                     width = if (isSelected) 1.dp else 0.dp,
-                    color = if (isSelected) Color(0x9960CDFF) else Color.Transparent,
-                    shape = RoundedCornerShape(6.dp)
+                    color = if (isSelected) Color(0x66FFFFFF) else Color.Transparent,
+                    shape = RoundedCornerShape(4.dp)
                 )
                 .combinedClickable(
                     onClick = {
                         viewModel.dismissFlyouts()
-                        // Single-tap opens immediately on tablet touch for effortless responsiveness,
-                        // while also highlighting selection!
                         viewModel.selectedDesktopItemId = item.id
                         viewModel.openDesktopItem(item)
                     },
@@ -138,26 +131,24 @@ private fun DesktopIconTile(
         ) {
             when (item.type) {
                 DesktopItemType.BUILT_IN -> {
-                    item.builtInAppId?.let { BuiltInAppIcon(appId = it, size = iconSize.iconDp.dp) }
+                    item.builtInAppId?.let {
+                        BuiltInAppIcon(
+                            appId = it,
+                            size = iconSize.iconDp.dp,
+                            recycleBinHasItems = viewModel.recycleBin.isNotEmpty()
+                        )
+                    }
                 }
                 DesktopItemType.ANDROID_APP -> {
-                    item.androidPackage?.let { AndroidAppIcon(packageName = it, viewModel = viewModel, size = iconSize.iconDp.dp) }
+                    item.androidPackage?.let {
+                        AndroidAppIcon(packageName = it, viewModel = viewModel, size = iconSize.iconDp.dp)
+                    }
                 }
                 DesktopItemType.FOLDER -> {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = item.label,
-                        tint = Color(0xFFFFD452),
-                        modifier = Modifier.size(iconSize.iconDp.dp)
-                    )
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_folder, contentDescription = item.label, size = iconSize.iconDp.dp)
                 }
                 DesktopItemType.TEXT_FILE -> {
-                    Icon(
-                        imageVector = Icons.Rounded.Description,
-                        contentDescription = item.label,
-                        tint = Color(0xFFE3F2FD),
-                        modifier = Modifier.size(iconSize.iconDp.dp)
-                    )
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_notepad, contentDescription = item.label, size = iconSize.iconDp.dp)
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -166,7 +157,7 @@ private fun DesktopIconTile(
                 style = TextStyle(
                     color = Color.White,
                     fontSize = 11.sp,
-                    shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                    shadow = Shadow(color = Color(0xD9000000), offset = Offset(0f, 1.5f), blurRadius = 3f)
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -197,7 +188,7 @@ private fun DesktopIconTile(
                 )
             } else if (item.androidPackage != null) {
                 DropdownMenuItem(
-                    text = { Text("Open in Freeform Window", color = colors.textPrimary, fontSize = 12.sp) },
+                    text = { Text("Open in Windows 11 Window", color = colors.textPrimary, fontSize = 12.sp) },
                     onClick = {
                         itemMenuOpen = false
                         viewModel.launchAndroidApp(item.androidPackage, forceFreeform = true)
@@ -235,19 +226,19 @@ fun DesktopContextMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier
-            .width(230.dp)
+            .width(232.dp)
             .background(colors.flyoutBg)
     ) {
         DropdownMenuItem(
-            text = { Text("View: Small icons", color = colors.textPrimary, fontSize = 12.sp) },
+            text = { Text("View • Small icons", color = colors.textPrimary, fontSize = 12.sp) },
             onClick = { viewModel.setIconSize(DesktopIconSize.SMALL); onDismiss() }
         )
         DropdownMenuItem(
-            text = { Text("View: Medium icons", color = colors.textPrimary, fontSize = 12.sp) },
+            text = { Text("View • Medium icons", color = colors.textPrimary, fontSize = 12.sp) },
             onClick = { viewModel.setIconSize(DesktopIconSize.MEDIUM); onDismiss() }
         )
         DropdownMenuItem(
-            text = { Text("View: Large icons", color = colors.textPrimary, fontSize = 12.sp) },
+            text = { Text("View • Large icons", color = colors.textPrimary, fontSize = 12.sp) },
             onClick = { viewModel.setIconSize(DesktopIconSize.LARGE); onDismiss() }
         )
         HorizontalDivider(color = colors.divider)

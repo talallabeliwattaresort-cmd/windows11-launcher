@@ -18,11 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.windows11.app.viewmodel.DesktopViewModel
 
+/**
+ * Renders the crisp, ORIGINAL uncropped Android app icon directly from PackageManager.
+ */
 @Composable
 fun AndroidAppIcon(
     packageName: String,
@@ -41,23 +46,23 @@ fun AndroidAppIcon(
         Image(
             bitmap = bmp,
             contentDescription = packageName,
-            modifier = modifier
-                .size(size)
-                .clip(RoundedCornerShape(6.dp))
+            contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.High,
+            modifier = modifier.size(size)
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFF2D5F8B)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF283445)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Android,
                 contentDescription = packageName,
-                tint = Color.White,
-                modifier = Modifier.size(size * 0.65f)
+                tint = Color(0xFFB4C3D4),
+                modifier = Modifier.size(size * 0.55f)
             )
         }
     }

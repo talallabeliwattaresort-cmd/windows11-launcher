@@ -24,9 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -37,16 +36,10 @@ import androidx.compose.material.icons.rounded.DoNotDisturb
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Nightlight
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,9 +62,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.windows11.app.R
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.theme.LocalWin11Colors
 import com.windows11.app.ui.components.BuiltInAppIcon
+import com.windows11.app.ui.components.Win11BatteryHorizontalGlyph
+import com.windows11.app.ui.components.Win11ResourceIcon
+import com.windows11.app.ui.components.Win11Slider
+import com.windows11.app.ui.components.Win11VolumeGlyph
 import com.windows11.app.ui.components.Win11Wallpaper
 import com.windows11.app.ui.components.Win11WallpaperView
 import com.windows11.app.viewmodel.DesktopViewModel
@@ -94,142 +92,144 @@ fun Win11QuickSettingsFlyout(
     var volumeSlider by remember(status.volumePercent) { mutableFloatStateOf(status.volumePercent.toFloat()) }
 
     Surface(
-        modifier = modifier.width(348.dp),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.width(356.dp),
+        shape = RoundedCornerShape(10.dp),
         color = colors.flyoutBg,
         border = BorderStroke(1.dp, colors.flyoutBorder),
-        shadowElevation = 20.dp
+        shadowElevation = 22.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 2x3 Authentic Windows 11 Quick Toggle Grid
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = Icons.Rounded.Wifi,
-                    label = if (status.wifiConnected) status.wifiSsid.take(11) else "Wi-Fi",
-                    active = status.wifiConnected,
-                    modifier = Modifier.weight(1f),
-                    onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_WIFI_SETTINGS) }
-                )
-                QuickTile(
-                    icon = Icons.Rounded.Bluetooth,
-                    label = "Bluetooth",
-                    active = status.bluetoothEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
-                )
-                QuickTile(
-                    icon = if (cfg.darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                    label = if (cfg.darkTheme) "Dark Mode" else "Light Mode",
-                    active = cfg.darkTheme,
-                    modifier = Modifier.weight(1f),
-                    onClick = { viewModel.toggleDarkTheme(!cfg.darkTheme) }
-                )
-            }
+        Column {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // 2x3 Authentic Windows 11 Quick Toggle Grid
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile(
+                        icon = Icons.Rounded.Wifi,
+                        label = if (status.wifiConnected) status.wifiSsid.take(12) else "Wi-Fi",
+                        active = status.wifiConnected,
+                        hasArrow = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_WIFI_SETTINGS) }
+                    )
+                    QuickTile(
+                        icon = Icons.Rounded.Bluetooth,
+                        label = "Bluetooth",
+                        active = status.bluetoothEnabled,
+                        hasArrow = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                    )
+                    QuickTile(
+                        icon = if (cfg.darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                        label = if (cfg.darkTheme) "Dark theme" else "Light theme",
+                        active = cfg.darkTheme,
+                        hasArrow = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.toggleDarkTheme(!cfg.darkTheme) }
+                    )
+                }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = Icons.Rounded.Nightlight,
-                    label = "Night light",
-                    active = cfg.nightLightEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = { viewModel.updateConfig { it.copy(nightLightEnabled = !it.nightLightEnabled) } }
-                )
-                QuickTile(
-                    icon = Icons.Rounded.OpenInNew,
-                    label = "Freeform",
-                    active = cfg.launchAndroidInFreeform,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        viewModel.updateConfig { it.copy(launchAndroidInFreeform = !it.launchAndroidInFreeform) }
-                        viewModel.showToast(
-                            if (!cfg.launchAndroidInFreeform) "Android apps launch in Freeform Window"
-                            else "Android apps launch Fullscreen"
-                        )
-                    }
-                )
-                QuickTile(
-                    icon = Icons.Rounded.Speed,
-                    label = if (cfg.transparencyEnabled) "Fluent Glass" else "Fast Mode",
-                    active = cfg.transparencyEnabled,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        viewModel.updateConfig { it.copy(transparencyEnabled = !it.transparencyEnabled) }
-                    }
-                )
-            }
-
-            // Brightness Slider
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.Brightness6, contentDescription = "Brightness", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                Slider(
-                    value = brightnessSlider,
-                    onValueChange = {
-                        brightnessSlider = it
-                        val ok = viewModel.systemController.setBrightnessPercent(it.toInt())
-                        if (!ok) {
-                            viewModel.showToast("Allow 'Modify system settings' for hardware brightness")
-                            viewModel.systemController.requestWriteSettingsPermission()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile(
+                        icon = Icons.Rounded.Nightlight,
+                        label = "Night light",
+                        active = cfg.nightLightEnabled,
+                        hasArrow = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.updateConfig { it.copy(nightLightEnabled = !it.nightLightEnabled) } }
+                    )
+                    QuickTile(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        label = "Windowed apps",
+                        active = cfg.launchAndroidInFreeform,
+                        hasArrow = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            viewModel.updateConfig { it.copy(launchAndroidInFreeform = !it.launchAndroidInFreeform) }
+                            viewModel.showToast(
+                                if (!cfg.launchAndroidInFreeform) "Android apps open in Windows 11 mode"
+                                else "Android apps open fullscreen"
+                            )
                         }
-                    },
-                    valueRange = 5f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = colors.accent,
-                        activeTrackColor = colors.accent
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${brightnessSlider.toInt()}%", color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.width(32.dp))
+                    )
+                    QuickTile(
+                        icon = Icons.Rounded.Speed,
+                        label = if (cfg.transparencyEnabled) "Fluent glass" else "Fast mode",
+                        active = cfg.transparencyEnabled,
+                        hasArrow = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            viewModel.updateConfig { it.copy(transparencyEnabled = !it.transparencyEnabled) }
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                // Genuine WinUI 3 Brightness Slider
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Rounded.Brightness6, contentDescription = "Brightness", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                    Win11Slider(
+                        value = brightnessSlider,
+                        onValueChange = {
+                            brightnessSlider = it
+                            val ok = viewModel.systemController.setBrightnessPercent(it.toInt())
+                            if (!ok) {
+                                viewModel.showToast("Allow 'Modify system settings' for hardware brightness")
+                                viewModel.systemController.requestWriteSettingsPermission()
+                            }
+                        },
+                        valueRange = 5f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Genuine WinUI 3 Volume Slider
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Win11VolumeGlyph(volumePercent = volumeSlider.toInt(), tint = colors.textPrimary, size = 16.dp)
+                    Win11Slider(
+                        value = volumeSlider,
+                        onValueChange = {
+                            volumeSlider = it
+                            viewModel.systemController.setVolumePercent(it.toInt())
+                        },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
-            // Volume Slider
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.VolumeUp, contentDescription = "Volume", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                Slider(
-                    value = volumeSlider,
-                    onValueChange = {
-                        volumeSlider = it
-                        viewModel.systemController.setVolumePercent(it.toInt())
-                    },
-                    valueRange = 0f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = colors.accent,
-                        activeTrackColor = colors.accent
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${volumeSlider.toInt()}%", color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.width(32.dp))
-            }
-
-            // Footer: Battery & Settings button
+            // Darker Windows 11 Quick Settings Footer Bar
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(if (colors.isDark) Color(0xFF17191F) else Color(0xFFE6ECF4))
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(
-                        imageVector = if (status.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                        contentDescription = "Battery",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(16.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Win11BatteryHorizontalGlyph(
+                        percent = status.batteryPercent,
+                        isCharging = status.isCharging,
+                        tint = colors.textPrimary
                     )
                     Text(
-                        text = "${status.batteryPercent}% ${if (status.isCharging) "• Charging" else ""}",
+                        text = "${status.batteryPercent}%",
                         color = colors.textPrimary,
                         fontSize = 12.sp
                     )
                 }
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "All Settings",
-                    tint = colors.textPrimary,
+                Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { viewModel.openBuiltInApp(BuiltInAppId.SETTINGS) }
-                        .padding(5.dp)
-                )
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .clickable { viewModel.openBuiltInApp(BuiltInAppId.SETTINGS) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Win11ResourceIcon(resId = R.drawable.win11_ic_settings, contentDescription = "Settings", size = 16.dp)
+                }
             }
         }
     }
@@ -240,29 +240,49 @@ private fun QuickTile(
     icon: ImageVector,
     label: String,
     active: Boolean,
+    hasArrow: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = LocalWin11Colors.current
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(46.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(if (active) colors.accent else colors.surfaceCard)
-                .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
+                .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
                 .clickable { onClick() },
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) colors.accentText else colors.textPrimary,
-                modifier = Modifier.size(18.dp)
-            )
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (active) colors.accentText else colors.textPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            if (hasArrow) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(if (active) colors.accentText.copy(alpha = 0.25f) else colors.divider)
+                )
+                Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (active) colors.accentText else colors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = label,
             color = colors.textPrimary,
@@ -288,15 +308,14 @@ fun Win11NotificationsAndCalendarFlyout(
     val monthTitle = remember(monthOffset) { SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time) }
 
     Column(
-        modifier = modifier.width(340.dp),
+        modifier = modifier.width(336.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Notifications Card
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = colors.flyoutBg,
             border = BorderStroke(1.dp, colors.flyoutBorder),
-            shadowElevation = 18.dp
+            shadowElevation = 20.dp
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(
@@ -311,7 +330,7 @@ fun Win11NotificationsAndCalendarFlyout(
                             contentDescription = "Do not disturb",
                             tint = if (viewModel.config.doNotDisturb) colors.accent else colors.textSecondary,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(16.dp)
                                 .clickable {
                                     viewModel.updateConfig { it.copy(doNotDisturb = !it.doNotDisturb) }
                                 }
@@ -340,7 +359,7 @@ fun Win11NotificationsAndCalendarFlyout(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(colors.surfaceCard)
                                     .padding(10.dp)
                             ) {
@@ -354,38 +373,33 @@ fun Win11NotificationsAndCalendarFlyout(
             }
         }
 
-        // Calendar Card
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = colors.flyoutBg,
             border = BorderStroke(1.dp, colors.flyoutBorder),
-            shadowElevation = 18.dp
+            shadowElevation = 20.dp
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text(headerDate, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(headerDate, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(monthTitle, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(monthTitle, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row {
                         Icon(
                             Icons.Rounded.ChevronLeft,
                             contentDescription = "Prev month",
                             tint = colors.textPrimary,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable { monthOffset-- }
+                            modifier = Modifier.size(22.dp).clickable { monthOffset-- }
                         )
                         Icon(
                             Icons.Rounded.ChevronRight,
                             contentDescription = "Next month",
                             tint = colors.textPrimary,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable { monthOffset++ }
+                            modifier = Modifier.size(22.dp).clickable { monthOffset++ }
                         )
                     }
                 }
@@ -420,9 +434,7 @@ fun Win11NotificationsAndCalendarFlyout(
                                 cal.get(Calendar.MONTH) == todayCal.get(Calendar.MONTH) &&
                                 day == todayCal.get(Calendar.DAY_OF_MONTH)
                             Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(28.dp),
+                                modifier = Modifier.weight(1f).height(28.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (day != null) {
@@ -465,15 +477,13 @@ fun Win11WidgetsBoard(
         modifier = modifier
             .width(380.dp)
             .fillMaxHeight(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = colors.flyoutBg,
         border = BorderStroke(1.dp, colors.flyoutBorder),
         shadowElevation = 22.dp
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
+            modifier = Modifier.fillMaxSize().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -487,17 +497,14 @@ fun Win11WidgetsBoard(
                 }
             }
 
-            // Weather Widget Card
             item {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = colors.flyoutCardBg,
                     border = BorderStroke(1.dp, colors.divider)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -506,23 +513,19 @@ fun Win11WidgetsBoard(
                             Text("29°C", color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                             Text("Mostly Sunny • Sri Lanka", color = colors.textSecondary, fontSize = 11.sp)
                         }
-                        Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = Color(0xFFFFC83D), modifier = Modifier.size(44.dp))
+                        Win11ResourceIcon(resId = R.drawable.win11_ic_weather, contentDescription = null, size = 48.dp)
                     }
                 }
             }
 
-            // Device Health / Blackview Tab 60 Pro Monitor Card
             item {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = colors.flyoutCardBg,
                     border = BorderStroke(1.dp, colors.divider)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(status.deviceModel, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(
                                 "Task Manager",
@@ -558,10 +561,9 @@ fun Win11WidgetsBoard(
                 }
             }
 
-            // Sticky Notes Widget (editable!)
             item {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (colors.isDark) Color(0xFF3A3520) else Color(0xFFFFF6C2),
                     border = BorderStroke(1.dp, colors.divider)
                 ) {
@@ -609,11 +611,56 @@ fun Win11TaskViewOverlay(
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Task View — Desktop ${viewModel.currentDesktopIndex + 1}",
+                    text = "Desktop ${viewModel.currentDesktopIndex + 1}",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold
                 )
+                val desktopGroups = viewModel.snapGroups.filter { grp ->
+                    grp.desktopIndex == viewModel.currentDesktopIndex &&
+                        grp.windowIds.count { id -> viewModel.windows.any { it.id == id } } >= 2
+                }
+                if (desktopGroups.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Snap Groups (Tap to restore side-by-side)", color = Color(0xFFB5BECB), fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(desktopGroups, key = { it.id }) { grp ->
+                            val grpWins = grp.windowIds.mapNotNull { id -> viewModel.windows.firstOrNull { it.id == id } }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.flyoutBg,
+                                border = BorderStroke(1.5.dp, colors.accent),
+                                modifier = Modifier
+                                    .width(230.dp)
+                                    .height(72.dp)
+                                    .clickable { viewModel.restoreSnapGroup(grp) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    grpWins.take(3).forEach { w ->
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(colors.windowBg)
+                                                .padding(4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            BuiltInAppIcon(w.appId, size = 20.dp)
+                                            Text(w.title, color = colors.textPrimary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 if (currentDesktopWindows.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -623,7 +670,7 @@ fun Win11TaskViewOverlay(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(currentDesktopWindows, key = { it.id }) { win ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = colors.flyoutBg,
                                 border = BorderStroke(
                                     1.5.dp,
@@ -681,7 +728,6 @@ fun Win11TaskViewOverlay(
                 }
             }
 
-            // Virtual Desktops Strip at bottom
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -703,35 +749,20 @@ fun Win11TaskViewOverlay(
                             }
                     ) {
                         Box(Modifier.fillMaxSize().padding(8.dp)) {
-                            Text(
-                                "Desktop ${i + 1}",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.align(Alignment.TopStart)
-                            )
-                            Text(
-                                "${viewModel.windows.count { it.desktopIndex == i }} windows",
-                                color = Color(0xFFB5BECB),
-                                fontSize = 10.sp,
-                                modifier = Modifier.align(Alignment.BottomStart)
-                            )
+                            Text("Desktop ${i + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.TopStart))
+                            Text("${viewModel.windows.count { it.desktopIndex == i }} windows", color = Color(0xFFB5BECB), fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomStart))
                             if (viewModel.desktopCount > 1) {
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = "Remove desktop",
                                     tint = Color(0xFFB5BECB),
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .align(Alignment.TopEnd)
-                                        .clickable { viewModel.removeVirtualDesktop(i) }
+                                    modifier = Modifier.size(15.dp).align(Alignment.TopEnd).clickable { viewModel.removeVirtualDesktop(i) }
                                 )
                             }
                         }
                     }
                 }
 
-                // New Desktop button
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colors.flyoutBg,
@@ -764,7 +795,7 @@ fun Win11AltTabOverlay(viewModel: DesktopViewModel) {
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = colors.flyoutBg,
             border = BorderStroke(1.dp, colors.flyoutBorder),
             shadowElevation = 24.dp
@@ -775,9 +806,9 @@ fun Win11AltTabOverlay(viewModel: DesktopViewModel) {
                     Column(
                         modifier = Modifier
                             .width(120.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .background(if (focused) colors.accentLight else colors.surfaceCard)
-                            .border(if (focused) 2.dp else 1.dp, if (focused) colors.accent else colors.divider, RoundedCornerShape(8.dp))
+                            .border(if (focused) 2.dp else 1.dp, if (focused) colors.accent else colors.divider, RoundedCornerShape(6.dp))
                             .clickable {
                                 viewModel.focusWindow(win.id)
                                 viewModel.dismissFlyouts()
@@ -817,9 +848,10 @@ fun Win11LockScreen(
     ) {
         Win11WallpaperView(
             wallpaper = Win11Wallpaper.fromId(viewModel.config.wallpaperId),
-            customWallpaperUri = viewModel.config.customWallpaperUri
+            customWallpaperUri = viewModel.config.customWallpaperUri,
+            useLockWallpaper = true
         )
-        Box(modifier = Modifier.fillMaxSize().background(Color(0x55000000)))
+        Box(modifier = Modifier.fillMaxSize().background(Color(0x38000000)))
 
         Column(
             modifier = Modifier
@@ -830,13 +862,13 @@ fun Win11LockScreen(
             Text(
                 text = timeStr,
                 color = Color.White,
-                fontSize = 84.sp,
+                fontSize = 86.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-2).sp
             )
             Text(
                 text = dateStr,
-                color = Color.White.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.94f),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -847,17 +879,17 @@ fun Win11LockScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 52.dp)
                 .clickable { onUnlock() },
-            shape = RoundedCornerShape(24.dp),
-            color = Color(0x66000000),
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0x70000000),
             border = BorderStroke(1.dp, Color(0x44FFFFFF))
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Text("Sign in as ${viewModel.config.userName}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Text("Sign in", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

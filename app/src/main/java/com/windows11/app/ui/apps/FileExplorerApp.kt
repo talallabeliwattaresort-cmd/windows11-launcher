@@ -1,6 +1,7 @@
 package com.windows11.app.ui.apps
 
 import android.os.Environment
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,31 +22,25 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -63,8 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.windows11.app.R
 import com.windows11.app.model.BuiltInAppId
 import com.windows11.app.theme.LocalWin11Colors
+import com.windows11.app.ui.components.Win11ResourceIcon
 import com.windows11.app.viewmodel.DesktopViewModel
 import java.io.File
 import java.util.Locale
@@ -100,11 +97,10 @@ fun FileExplorerApp(
     val filesList = remember(currentDir, searchQuery, refreshTick, showThisPc) {
         if (showThisPc) emptyList()
         else {
-            val listed = currentDir.listFiles()?.toList().orEmpty()
+            currentDir.listFiles()?.toList().orEmpty()
                 .filter { !it.name.startsWith(".") }
                 .filter { searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) }
                 .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
-            listed
         }
     }
 
@@ -136,17 +132,17 @@ fun FileExplorerApp(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.windowBg)) {
-        // Command Ribbon (Win11 File Explorer top bar)
+        // Command Ribbon
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(40.dp)
                 .background(colors.windowSidebarBg)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ExplorerActionChip(Icons.Rounded.CreateNewFolder, "New folder") {
+            ExplorerActionChip(Icons.Rounded.CreateNewFolder, "New") {
                 if (!showThisPc) {
                     var i = 1
                     var f = File(currentDir, "New folder")
@@ -179,19 +175,19 @@ fun FileExplorerApp(
             Spacer(Modifier.weight(1f))
 
             ExplorerActionChip(
-                icon = if (gridView) Icons.Rounded.List else Icons.Rounded.GridView,
-                label = if (gridView) "List" else "Grid"
+                icon = if (gridView) Icons.AutoMirrored.Rounded.List else Icons.Rounded.GridView,
+                label = if (gridView) "Details" else "Icons"
             ) { gridView = !gridView }
 
             if (!hasAllFiles) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(colors.accent)
                         .clickable { viewModel.systemController.openAllFilesAccessSettings() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    Text("Grant Full Storage Access", color = colors.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Grant Storage Access", color = colors.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -200,18 +196,18 @@ fun FileExplorerApp(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
+                .height(38.dp)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                Icons.Rounded.ArrowBack,
+                Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
                 tint = if (history.isNotEmpty()) colors.textPrimary else colors.textDisabled,
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(enabled = history.isNotEmpty()) {
                         currentDir = history.removeAt(history.lastIndex)
                         showThisPc = false
@@ -224,7 +220,7 @@ fun FileExplorerApp(
                 tint = colors.textPrimary,
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable {
                         val parent = currentDir.parentFile
                         if (parent != null && parent.canRead()) navigateTo(parent)
@@ -238,19 +234,18 @@ fun FileExplorerApp(
                 tint = colors.textPrimary,
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable { refreshTick++ }
                     .padding(4.dp)
             )
 
-            // Path Breadcrumb Box
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(colors.inputBg)
-                    .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
+                    .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -263,14 +258,13 @@ fun FileExplorerApp(
                 )
             }
 
-            // Search box
             Row(
                 modifier = Modifier
                     .width(170.dp)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(colors.inputBg)
-                    .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
+                    .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -291,33 +285,31 @@ fun FileExplorerApp(
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
 
-        // Main Split: Left Navigation Pane + Right Content Area
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left Sidebar
+            // Genuine Windows 11 Left Navigation Pane with real Fluent icons
             Column(
                 modifier = Modifier
-                    .width(176.dp)
+                    .width(178.dp)
                     .fillMaxHeight()
                     .background(colors.windowSidebarBg)
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                ExplorerNavItem(Icons.Rounded.Computer, "This PC", showThisPc) { showThisPc = true }
-                ExplorerNavItem(Icons.Rounded.Folder, "Desktop", !showThisPc && currentDir == desktopDir) { navigateTo(desktopDir) }
-                ExplorerNavItem(Icons.Rounded.Description, "Documents", !showThisPc && currentDir == docsDir) { navigateTo(docsDir) }
-                ExplorerNavItem(Icons.Rounded.Download, "Downloads", !showThisPc && currentDir == downloadsDir) { navigateTo(downloadsDir) }
-                ExplorerNavItem(Icons.Rounded.Image, "Pictures", !showThisPc && currentDir == picturesDir) { navigateTo(picturesDir) }
-                ExplorerNavItem(Icons.Rounded.MusicNote, "Music", !showThisPc && currentDir == musicDir) { navigateTo(musicDir) }
+                ExplorerNavItem(R.drawable.win11_ic_thispc, "This PC", showThisPc) { showThisPc = true }
+                ExplorerNavItem(R.drawable.win11_ic_desk, "Desktop", !showThisPc && currentDir == desktopDir) { navigateTo(desktopDir) }
+                ExplorerNavItem(R.drawable.win11_ic_docs, "Documents", !showThisPc && currentDir == docsDir) { navigateTo(docsDir) }
+                ExplorerNavItem(R.drawable.win11_ic_downloads, "Downloads", !showThisPc && currentDir == downloadsDir) { navigateTo(downloadsDir) }
+                ExplorerNavItem(R.drawable.win11_ic_pics, "Pictures", !showThisPc && currentDir == picturesDir) { navigateTo(picturesDir) }
+                ExplorerNavItem(R.drawable.win11_ic_music, "Music", !showThisPc && currentDir == musicDir) { navigateTo(musicDir) }
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
                 Spacer(Modifier.height(6.dp))
-                ExplorerNavItem(Icons.Rounded.Storage, "Local Disk (C:)", !showThisPc && currentDir == extRoot) { navigateTo(extRoot) }
+                ExplorerNavItem(R.drawable.win11_ic_disk, "Local Disk (C:)", !showThisPc && currentDir == extRoot) { navigateTo(extRoot) }
             }
 
             Box(Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
 
-            // Content Area
-            Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(12.dp)) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(14.dp)) {
                 if (showThisPc) {
                     val status = viewModel.systemStatus
                     val usedFraction = (status.storageUsedGb / status.storageTotalGb.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -325,24 +317,24 @@ fun FileExplorerApp(
                         Text("Devices and drives (1)", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Row(
                             modifier = Modifier
-                                .width(290.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .width(296.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(colors.surfaceCard)
-                                .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+                                .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
                                 .clickable { navigateTo(extRoot) }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = colors.accent, modifier = Modifier.size(36.dp))
+                            Win11ResourceIcon(resId = R.drawable.win11_ic_disk, contentDescription = null, size = 38.dp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Local Disk (C:) • Internal", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Local Disk (C:)", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(5.dp))
                                 LinearProgressIndicator(
                                     progress = { usedFraction },
-                                    color = if (usedFraction > 0.88f) Color(0xFFE74C3C) else colors.accent,
+                                    color = if (usedFraction > 0.88f) Color(0xFFDA2626) else Color(0xFF26A0DA),
                                     trackColor = colors.divider,
-                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(2.dp))
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 val freeGb = (status.storageTotalGb - status.storageUsedGb).coerceAtLeast(0f)
@@ -354,12 +346,12 @@ fun FileExplorerApp(
                             }
                         }
 
-                        Text("Quick Folders", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Folders", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            QuickFolderCard("Desktop", desktopDir) { navigateTo(it) }
-                            QuickFolderCard("Documents", docsDir) { navigateTo(it) }
-                            QuickFolderCard("Downloads", downloadsDir) { navigateTo(it) }
-                            QuickFolderCard("Pictures", picturesDir) { navigateTo(it) }
+                            QuickFolderCard("Desktop", R.drawable.win11_ic_desk, desktopDir) { navigateTo(it) }
+                            QuickFolderCard("Documents", R.drawable.win11_ic_docs, docsDir) { navigateTo(it) }
+                            QuickFolderCard("Downloads", R.drawable.win11_ic_downloads, downloadsDir) { navigateTo(it) }
+                            QuickFolderCard("Pictures", R.drawable.win11_ic_pics, picturesDir) { navigateTo(it) }
                         }
                     }
                 } else if (filesList.isEmpty()) {
@@ -368,11 +360,7 @@ fun FileExplorerApp(
                             Text("This folder is empty.", color = colors.textSecondary, fontSize = 13.sp)
                             if (!hasAllFiles && currentDir == extRoot) {
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Tap 'Grant Full Storage Access' above to browse all Android folders.",
-                                    color = colors.accent,
-                                    fontSize = 11.sp
-                                )
+                                Text("Tap 'Grant Storage Access' above to browse all Android folders.", color = colors.accent, fontSize = 11.sp)
                             }
                         }
                     }
@@ -386,7 +374,7 @@ fun FileExplorerApp(
                             val isSelected = selectedFile?.absolutePath == file.absolutePath
                             Column(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(if (isSelected) colors.accentLight else Color.Transparent)
                                     .clickable {
                                         if (isSelected) openFile(file) else selectedFile = file
@@ -394,12 +382,16 @@ fun FileExplorerApp(
                                     .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    imageVector = fileIconFor(file),
-                                    contentDescription = file.name,
-                                    tint = fileColorFor(file, colors.accent),
-                                    modifier = Modifier.size(38.dp)
-                                )
+                                if (file.isDirectory) {
+                                    Win11ResourceIcon(resId = R.drawable.win11_ic_folder, contentDescription = file.name, size = 40.dp)
+                                } else {
+                                    Icon(
+                                        imageVector = fileIconFor(file),
+                                        contentDescription = file.name,
+                                        tint = fileColorFor(file, colors.accent),
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = file.name,
@@ -418,7 +410,7 @@ fun FileExplorerApp(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(if (isSelected) colors.accentLight else Color.Transparent)
                                     .clickable {
                                         if (isSelected) openFile(file) else selectedFile = file
@@ -426,16 +418,20 @@ fun FileExplorerApp(
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = fileIconFor(file),
-                                    contentDescription = null,
-                                    tint = fileColorFor(file, colors.accent),
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                if (file.isDirectory) {
+                                    Win11ResourceIcon(resId = R.drawable.win11_ic_folder, contentDescription = null, size = 20.dp)
+                                } else {
+                                    Icon(
+                                        imageVector = fileIconFor(file),
+                                        contentDescription = null,
+                                        tint = fileColorFor(file, colors.accent),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                                 Spacer(Modifier.width(10.dp))
                                 Text(file.name, color = colors.textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = if (file.isDirectory) "Folder" else formatFileSize(file.length()),
+                                    text = if (file.isDirectory) "File folder" else formatFileSize(file.length()),
                                     color = colors.textSecondary,
                                     fontSize = 11.sp
                                 )
@@ -449,20 +445,20 @@ fun FileExplorerApp(
 }
 
 @Composable
-private fun QuickFolderCard(label: String, file: File, onClick: (File) -> Unit) {
+private fun QuickFolderCard(label: String, @DrawableRes iconRes: Int, file: File, onClick: (File) -> Unit) {
     val colors = LocalWin11Colors.current
     Column(
         modifier = Modifier
-            .width(100.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .width(104.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(colors.surfaceCard)
-            .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+            .border(1.dp, colors.divider, RoundedCornerShape(6.dp))
             .clickable { onClick(file) }
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color(0xFFFFD452), modifier = Modifier.size(30.dp))
-        Spacer(Modifier.height(4.dp))
+        Win11ResourceIcon(resId = iconRes, contentDescription = null, size = 34.dp)
+        Spacer(Modifier.height(5.dp))
         Text(label, color = colors.textPrimary, fontSize = 11.sp, maxLines = 1)
     }
 }
@@ -472,45 +468,43 @@ private fun ExplorerActionChip(icon: ImageVector, label: String, onClick: () -> 
     val colors = LocalWin11Colors.current
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = label, tint = colors.textPrimary, modifier = Modifier.size(15.dp))
         Text(label, color = colors.textPrimary, fontSize = 11.sp)
     }
 }
 
 @Composable
-private fun ExplorerNavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ExplorerNavItem(@DrawableRes iconRes: Int, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalWin11Colors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) colors.accentLight else Color.Transparent)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (selected) colors.surfaceHover else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = if (selected) colors.accent else colors.textSecondary, modifier = Modifier.size(17.dp))
+        Win11ResourceIcon(resId = iconRes, contentDescription = null, size = 18.dp)
         Text(label, color = colors.textPrimary, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
 private fun fileIconFor(file: File): ImageVector = when {
-    file.isDirectory -> Icons.Rounded.Folder
     file.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif") -> Icons.Rounded.Image
     file.extension.lowercase() in setOf("mp3", "wav", "ogg", "m4a") -> Icons.Rounded.MusicNote
     file.extension.lowercase() in setOf("txt", "md", "json", "log", "pdf") -> Icons.Rounded.Description
-    else -> Icons.Rounded.InsertDriveFile
+    else -> Icons.AutoMirrored.Rounded.InsertDriveFile
 }
 
 private fun fileColorFor(file: File, accent: Color): Color = when {
-    file.isDirectory -> Color(0xFFFFD452)
     file.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif") -> Color(0xFF4CC2FF)
     file.extension.lowercase() in setOf("mp3", "wav", "ogg", "m4a") -> Color(0xFFC29BFF)
     else -> accent

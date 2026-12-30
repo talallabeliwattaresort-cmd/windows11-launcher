@@ -66,8 +66,20 @@ enum class SnapRegion {
     BOTTOM_RIGHT,
     LEFT_TWO_THIRDS,
     RIGHT_ONE_THIRD,
+    COL_LEFT,
+    COL_CENTER,
+    COL_RIGHT,
+    RIGHT_TOP_THIRD,
+    RIGHT_BOTTOM_THIRD,
     MAXIMIZED
 }
+
+@Immutable
+data class SnapGroup(
+    val id: String,
+    val windowIds: List<String>,
+    val desktopIndex: Int
+)
 
 @Immutable
 data class WinWindow(
@@ -155,6 +167,10 @@ data class LauncherConfig(
     val use24HourClock: Boolean = false,
     val showSeconds: Boolean = false,
     val launchAndroidInFreeform: Boolean = true,
+    val snapWindowsEnabled: Boolean = true,
+    val snapBarOnTopDrag: Boolean = true,
+    val snapAssistEnabled: Boolean = true,
+    val titleBarShakeEnabled: Boolean = true,
     val orientationMode: OrientationMode = OrientationMode.LANDSCAPE,
     val userName: String = "Tab 60 Pro",
     val nightLightEnabled: Boolean = false,
@@ -181,5 +197,5 @@ data class LauncherConfig(
         "builtin:TASK_MANAGER",
         "builtin:THIS_PC"
     ),
-    val quickNoteText: String = "Welcome to Windows 11 on Blackview Tab 60 Pro!\n• Long-press or right-click desktop for options\n• Tap Maximize hold for Snap Layouts\n• Connect Bluetooth keyboard for Win+D, Win+E, Alt+Tab"
+    val quickNoteText: String = "Welcome to Windows 11 on Blackview Tab 60 Pro!\n• Drag any window to the top edge for the Snap Bar\n• Drag to corners/sides to trigger Snap Assist\n• Shake a title bar to minimize other windows\n• Press Win+Z for Snap Layouts"
 )
