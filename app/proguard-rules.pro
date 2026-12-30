@@ -1,0 +1,2 @@
+-keep class com.windows11.app.** { *; }
+-dontwarn android.webkit.**
