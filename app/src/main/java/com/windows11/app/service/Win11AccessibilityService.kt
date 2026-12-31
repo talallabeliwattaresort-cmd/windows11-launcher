@@ -1,6 +1,7 @@
 package com.windows11.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import com.windows11.app.data.LauncherPreferences
@@ -8,14 +9,15 @@ import com.windows11.app.data.SystemBridge
 
 /**
  * Provides genuine OS-level desktop shell capabilities without root:
- * 1. Automatically detects foreground Android apps (even when opened from notifications or links)
- *    and seamlessly activates the System-Wide Windows 11 Taskbar & Title Bar over them.
- * 2. Auto-hides the overlay whenever returning to the Windows 11 Desktop so there is zero overlap.
+ * 1. INSTANTLY blocks & collapses Android's top Notification Drawer / Quick Settings Shade
+ *    (GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) the millisecond it tries to open while using Windows 11!
+ * 2. Automatically detects foreground Android apps and activates the System-Wide Windows 11 Taskbar & Title Bar.
  * 3. Executes real Android OS actions: Lock Screen, Split Screen, Recents, Back, Screenshot, Home.
  */
 class Win11AccessibilityService : AccessibilityService() {
 
     private var lastDetectedPkg: String? = null
+    private var lastShadeDismissMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -26,11 +28,47 @@ class Win11AccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg == lastDetectedPkg) return
+        if (event == null) return
+        val pkg = event.packageName?.toString().orEmpty()
+        val cls = event.className?.toString().orEmpty()
 
-        // Ignore transient IME keyboards, volume dialogs, and SystemUI sheets
+        val prefs = LauncherPreferences(this)
+        val cfg = prefs.loadConfig()
+
+        // 1. INSTANT NOTIFICATION DRAWER & QUICK SETTINGS SHADE BLOCKER!
+        // Whenever Android's SystemUI Notification Shade / Quick Settings drawer tries to open,
+        // immediately collapse it so it NEVER disturbs or overlaps Windows 11!
+        if (cfg.blockAndroidSystemUiOnLoad && pkg == "com.android.systemui") {
+            val isShadeOrPanel = cls.contains("Shade", ignoreCase = true) ||
+                cls.contains("Notification", ignoreCase = true) ||
+                cls.contains("StatusBar", ignoreCase = true) ||
+                cls.contains("QuickSettings", ignoreCase = true) ||
+                cls.contains("Panel", ignoreCase = true) ||
+                cls.contains("FrameLayout", ignoreCase = true)
+            val isVolumeOrPermission = cls.contains("Volume", ignoreCase = true) ||
+                cls.contains("Permission", ignoreCase = true) ||
+                cls.contains("Dialog", ignoreCase = true) ||
+                cls.contains("ScreenPinning", ignoreCase = true) ||
+                cls.contains("MediaProjection", ignoreCase = true)
+
+            if (isShadeOrPanel && !isVolumeOrPermission) {
+                val now = System.currentTimeMillis()
+                if (now - lastShadeDismissMs > 250L) {
+                    lastShadeDismissMs = now
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                    } else {
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                    }
+                }
+                return
+            }
+        }
+
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (pkg.isBlank() || pkg == lastDetectedPkg) return
+
+        // Ignore transient IME keyboards, volume dialogs, and SystemUI
         if (pkg.contains("inputmethod", ignoreCase = true) ||
             pkg.contains("gboard", ignoreCase = true) ||
             pkg == "com.android.systemui" ||
@@ -42,12 +80,13 @@ class Win11AccessibilityService : AccessibilityService() {
         lastDetectedPkg = pkg
         SystemBridge.onForegroundAppChanged(pkg, packageName)
 
-        val prefs = LauncherPreferences(this)
-        val cfg = prefs.loadConfig()
-
         if (pkg == packageName) {
-            // Back on Windows 11 Desktop -> hide over-app overlay cleanly!
-            Win11OverlayService.hideOverlay(this)
+            // Back on Windows 11 Desktop -> switch overlay to thin top-edge blocker shield (or hide)
+            if (cfg.blockAndroidSystemUiOnLoad && Settings.canDrawOverlays(this)) {
+                Win11OverlayService.showDesktopShieldOnly(this)
+            } else {
+                Win11OverlayService.hideOverlay(this)
+            }
         } else if (cfg.systemWideTaskbarEnabled && Settings.canDrawOverlays(this)) {
             val label = runCatching {
                 val ai = packageManager.getApplicationInfo(pkg, 0)

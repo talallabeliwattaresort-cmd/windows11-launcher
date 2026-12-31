@@ -126,12 +126,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Sync Android Screen Pinning (Pure Windows 11 Kiosk Lock — completely disables Android Notification Drawer & Nav Bar!)
-            LaunchedEffect(viewModel.pureWindowsPinActive) {
-                if (viewModel.pureWindowsPinActive) {
+            // Sync Android OS-Level SystemUI Lockout (Device Owner full block OR Screen Pinning)
+            LaunchedEffect(viewModel.pureWindowsPinActive, cfg.blockAndroidSystemUiOnLoad, viewModel.installedApps.size) {
+                val isDeviceOwner = com.windows11.app.admin.Win11DeviceAdminReceiver.isDeviceOwner(this@MainActivity)
+                if (isDeviceOwner && cfg.blockAndroidSystemUiOnLoad) {
+                    val allPkgs = viewModel.installedApps.map { it.packageName }
+                    com.windows11.app.admin.Win11DeviceAdminReceiver.applyFullAndroidUiBlock(
+                        this@MainActivity,
+                        block = true,
+                        allowedPackages = allPkgs
+                    )
+                    runCatching { startLockTask() }
+                } else if (isDeviceOwner && !cfg.blockAndroidSystemUiOnLoad) {
+                    com.windows11.app.admin.Win11DeviceAdminReceiver.applyFullAndroidUiBlock(
+                        this@MainActivity,
+                        block = false,
+                        allowedPackages = emptyList()
+                    )
+                    runCatching { stopLockTask() }
+                } else if (viewModel.pureWindowsPinActive) {
                     runCatching { startLockTask() }
                 } else {
                     runCatching { stopLockTask() }
+                }
+            }
+
+            // Optional Auto-Pin on Startup (disables Android notification shade & nav bar immediately on load)
+            LaunchedEffect(Unit) {
+                if (cfg.autoPinOnStartup) {
+                    viewModel.pureWindowsPinActive = true
                 }
             }
 
@@ -174,9 +197,8 @@ class MainActivity : ComponentActivity() {
             val navVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
             if (isActivityFocused && (statusVisible || navVisible)) {
                 uiHandler.removeCallbacks(enforceImmersiveRunnable)
-                uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+                uiHandler.postDelayed(enforceImmersiveRunnable, 60L)
             }
-            // Return zero consumed insets so Compose fills 100% of the physical screen without shifting!
             WindowInsetsCompat.CONSUMED
         }
 
@@ -189,7 +211,7 @@ class MainActivity : ComponentActivity() {
                     )
                 ) {
                     uiHandler.removeCallbacks(enforceImmersiveRunnable)
-                    uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+                    uiHandler.postDelayed(enforceImmersiveRunnable, 60L)
                 }
                 WindowInsets.CONSUMED
             }
@@ -201,7 +223,7 @@ class MainActivity : ComponentActivity() {
             val fullVisible = (visibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0
             if (isActivityFocused && (navVisible || fullVisible)) {
                 uiHandler.removeCallbacks(enforceImmersiveRunnable)
-                uiHandler.postDelayed(enforceImmersiveRunnable, 120L)
+                uiHandler.postDelayed(enforceImmersiveRunnable, 60L)
             }
         }
 
@@ -245,7 +267,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         isActivityFocused = true
         enableImmersiveDesktopMode()
-        Win11OverlayService.hideOverlay(this)
+        if (viewModel.config.blockAndroidSystemUiOnLoad && viewModel.systemController.canDrawOverlays()) {
+            Win11OverlayService.showDesktopShieldOnly(this)
+        } else {
+            Win11OverlayService.hideOverlay(this)
+        }
         viewModel.refreshSystemStatus()
     }
 
@@ -305,6 +331,16 @@ class MainActivity : ComponentActivity() {
         }
 
         if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (meta && ev.isShiftPressed) {
+                val next = !viewModel.config.blockAndroidSystemUiOnLoad
+                viewModel.updateConfig { it.copy(blockAndroidSystemUiOnLoad = next) }
+                if (!next) viewModel.pureWindowsPinActive = false
+                viewModel.showToast(
+                    if (next) "Android bars & notification drawer BLOCKED"
+                    else "Android bars & notification drawer RESTORED"
+                )
+                return true
+            }
             if (viewModel.activeContextMenu != null) {
                 viewModel.activeContextMenu = null
                 return true

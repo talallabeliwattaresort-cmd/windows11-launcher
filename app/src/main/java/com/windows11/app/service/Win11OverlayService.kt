@@ -50,6 +50,7 @@ class Win11OverlayService : Service() {
 
     companion object {
         const val ACTION_SHOW_FOR_APP = "com.windows11.app.OVERLAY_SHOW"
+        const val ACTION_SHOW_DESKTOP_SHIELD = "com.windows11.app.OVERLAY_DESKTOP_SHIELD"
         const val ACTION_HIDE = "com.windows11.app.OVERLAY_HIDE"
         const val EXTRA_PACKAGE = "extra_package"
         const val EXTRA_LABEL = "extra_label"
@@ -62,6 +63,18 @@ class Win11OverlayService : Service() {
 
         private const val CHANNEL_ID = "win11_window_manager"
         private const val NOTIF_ID = 1101
+
+        fun showDesktopShieldOnly(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, Win11OverlayService::class.java).apply {
+                action = ACTION_SHOW_DESKTOP_SHIELD
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
 
         fun showForApp(
             context: Context,
@@ -143,6 +156,16 @@ class Win11OverlayService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_SHOW_DESKTOP_SHIELD -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                activeLabel = "Desktop Shield"
+                startForeground(NOTIF_ID, buildNotification())
+                showTopEdgeBlockerShieldOnly()
+                return START_STICKY
+            }
             ACTION_SHOW_FOR_APP -> {
                 if (!Settings.canDrawOverlays(this)) {
                     stopSelf()
@@ -164,6 +187,34 @@ class Win11OverlayService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    /**
+     * Installs an ultra-thin (6dp) invisible touch/mouse shield along the top edge while on Desktop
+     * so hitting the top edge with a Bluetooth mouse absorbs drag gestures before Android pulls down
+     * its notification drawer.
+     */
+    private fun showTopEdgeBlockerShieldOnly() {
+        removeViews()
+        val shield = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnTouchListener { _, _ -> true }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            dp(6),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        runCatching {
+            windowManager.addView(shield, params)
+            titleBarView = shield
+        }
     }
 
     override fun onDestroy() {

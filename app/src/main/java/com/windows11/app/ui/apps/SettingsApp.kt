@@ -268,28 +268,59 @@ fun SettingsApp(
                         }
                     }
 
-                    // Hide Android Navigation Bar, Tablet Taskbar & Notification Drawer Card
+                    val isDeviceOwner = com.windows11.app.admin.Win11DeviceAdminReceiver.isDeviceOwner(context)
+
+                    // Complete Android Taskbar, Nav & Top Notification Drawer Blocker
+                    item {
+                        SettingsToggleCard(
+                            title = "Block Android Notification Drawer & Top Edge on Load",
+                            subtitle = "Automatically slams shut Android's top notification drawer via Accessibility and shields the top mouse edge as soon as Windows 11 loads",
+                            checked = cfg.blockAndroidSystemUiOnLoad,
+                            onCheckedChange = { checked ->
+                                viewModel.updateConfig { it.copy(blockAndroidSystemUiOnLoad = checked) }
+                            }
+                        )
+                    }
+
+                    item {
+                        SettingsToggleCard(
+                            title = "Auto-Lock Pure Windows Mode on Startup (Screen Pinning)",
+                            subtitle = "Automatically disables Android's bottom navigation bar, tablet taskbar, and top notification drawer the moment Windows 11 starts",
+                            checked = cfg.autoPinOnStartup,
+                            onCheckedChange = { checked ->
+                                viewModel.updateConfig { it.copy(autoPinOnStartup = checked) }
+                                viewModel.pureWindowsPinActive = checked
+                            }
+                        )
+                    }
+
                     item {
                         SettingsCard(
-                            title = "Hide Android Navigation Bar & Notification Drawer",
-                            subtitle = "1. Pure Windows 11 Lock (Screen Pinning): Completely blocks Android's top notification drawer & bottom nav bar while working on Desktop.\n2. Blackview Tab 60 Pro Tip: Switch Android System Navigation to 'Gesture navigation' to remove the bottom 3-button bar everywhere."
+                            title = "100% OS-Level Android Bar Deletion (Device Owner Mode — No Root)",
+                            subtitle = if (isDeviceOwner) {
+                                "ACTIVE ✓ — Android's Status Bar, Notification Drawer, Navigation Bar, and Stock Tablet Taskbar are completely disabled at the OS level across Windows 11 AND all installed apps (YouTube, Chrome, etc.)."
+                            } else {
+                                "Status: Not activated yet.\nTo PERMANENTLY delete Android's top notification drawer, bottom navigation bar, and stock tablet taskbar even inside YouTube/Chrome (zero root), run this 1-time ADB command from a PC:\n${com.windows11.app.admin.Win11DeviceAdminReceiver.ADB_DEVICE_OWNER_CMD}"
+                            }
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Win11FluentButton(
-                                    text = if (viewModel.pureWindowsPinActive) "Exit Pure Windows Lock" else "Enable Pure Windows Lock",
-                                    accent = !viewModel.pureWindowsPinActive,
+                                    text = if (isDeviceOwner) "Full OS Blocker ACTIVE ✓" else "Copy 1-Time ADB Command",
+                                    accent = !isDeviceOwner,
                                     onClick = {
-                                        viewModel.pureWindowsPinActive = !viewModel.pureWindowsPinActive
-                                        viewModel.showToast(
-                                            if (viewModel.pureWindowsPinActive) "Pure Windows 11 Lock enabled"
-                                            else "Pure Windows 11 Lock turned off"
+                                        viewModel.systemController.copyToClipboard(
+                                            "Win11 Full OS Blocker",
+                                            com.windows11.app.admin.Win11DeviceAdminReceiver.ADB_DEVICE_OWNER_CMD
                                         )
+                                        viewModel.showToast("Copied Device Owner ADB command")
                                     }
                                 )
                                 Win11FluentButton(
-                                    text = "Android Navigation Settings",
+                                    text = if (viewModel.pureWindowsPinActive) "Exit Pure Windows Lock" else "Lock Android Bars Now",
                                     accent = false,
-                                    onClick = { viewModel.systemController.openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) }
+                                    onClick = {
+                                        viewModel.pureWindowsPinActive = !viewModel.pureWindowsPinActive
+                                    }
                                 )
                             }
                         }

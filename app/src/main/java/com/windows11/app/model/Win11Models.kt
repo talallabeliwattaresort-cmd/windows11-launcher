@@ -182,6 +182,8 @@ data class LauncherConfig(
     val showSeconds: Boolean = false,
     val launchAndroidInFreeform: Boolean = true,
     val systemWideTaskbarEnabled: Boolean = true,
+    val blockAndroidSystemUiOnLoad: Boolean = true,
+    val autoPinOnStartup: Boolean = false,
     val snapWindowsEnabled: Boolean = true,
     val snapBarOnTopDrag: Boolean = true,
     val snapAssistEnabled: Boolean = true,

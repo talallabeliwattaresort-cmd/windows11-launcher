@@ -37,6 +37,8 @@ class LauncherPreferences(context: Context) {
             showSeconds = prefs.getBoolean("show_seconds", defaultCfg.showSeconds),
             launchAndroidInFreeform = prefs.getBoolean("freeform_launch", defaultCfg.launchAndroidInFreeform),
             systemWideTaskbarEnabled = prefs.getBoolean("system_wide_taskbar", defaultCfg.systemWideTaskbarEnabled),
+            blockAndroidSystemUiOnLoad = prefs.getBoolean("block_android_ui", defaultCfg.blockAndroidSystemUiOnLoad),
+            autoPinOnStartup = prefs.getBoolean("auto_pin_startup", defaultCfg.autoPinOnStartup),
             snapWindowsEnabled = prefs.getBoolean("snap_windows", defaultCfg.snapWindowsEnabled),
             snapBarOnTopDrag = prefs.getBoolean("snap_bar_top", defaultCfg.snapBarOnTopDrag),
             snapAssistEnabled = prefs.getBoolean("snap_assist", defaultCfg.snapAssistEnabled),
@@ -68,6 +70,8 @@ class LauncherPreferences(context: Context) {
             .putBoolean("show_seconds", config.showSeconds)
             .putBoolean("freeform_launch", config.launchAndroidInFreeform)
             .putBoolean("system_wide_taskbar", config.systemWideTaskbarEnabled)
+            .putBoolean("block_android_ui", config.blockAndroidSystemUiOnLoad)
+            .putBoolean("auto_pin_startup", config.autoPinOnStartup)
             .putBoolean("snap_windows", config.snapWindowsEnabled)
             .putBoolean("snap_bar_top", config.snapBarOnTopDrag)
             .putBoolean("snap_assist", config.snapAssistEnabled)
